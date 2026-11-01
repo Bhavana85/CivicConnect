@@ -12,7 +12,8 @@
  * migration file that changes later is reported rather than trusted.
  *
  * It only works on the database named in REQUIRED_DATABASE. Any other target is
- * refused before a connection is opened.
+ * refused before a connection is opened. `baseline` and `apply` also display the
+ * connected database and require its exact name to be typed.
  */
 
 'use strict';
@@ -35,6 +36,9 @@ const ALLOWED_IDS = ['006', '009', '010'];
 
 // Stays pending. It can neither be executed nor recorded until it is authorized.
 const DEFERRED_IDS = ['003'];
+
+// Commands that can write to the database.
+const CONFIRMED_COMMANDS = ['baseline', 'apply'];
 
 const CREATE_TRACKING_TABLE = `
   CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -89,6 +93,64 @@ async function assertConnectedDatabase(client) {
   if (rows[0].name !== REQUIRED_DATABASE) {
     throw new Error(`Refusing to run: connected to "${rows[0].name}".`);
   }
+  return rows[0].name;
+}
+
+// ── Typed confirmation ───────────────────────────────────────────────────────
+
+function promptLine(label) {
+  return new Promise((resolve, reject) => {
+    if (!process.stdin.isTTY) {
+      reject(new Error('Run this command in an interactive terminal.'));
+      return;
+    }
+    process.stdout.write(label);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+    let value = '';
+    const stop = () => {
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdin.removeListener('data', onData);
+      process.stdin.removeListener('end', onEnd);
+      process.stdout.write('\n');
+    };
+    const onEnd = () => {
+      stop();
+      reject(new Error('Input ended before the prompt was answered. Nothing was changed.'));
+    };
+    const onData = (chunk) => {
+      for (const char of chunk) {
+        if (char === '\u0003') {
+          stop();
+          reject(new Error('Cancelled. Nothing was changed.'));
+          return;
+        }
+        if (char === '\r' || char === '\n') {
+          stop();
+          resolve(value);
+          return;
+        }
+        if (char === '\u007f' || char === '\b') {
+          value = value.slice(0, -1);
+        } else {
+          value += char;
+          process.stdout.write(char);
+        }
+      }
+    };
+    process.stdin.on('data', onData);
+    process.stdin.on('end', onEnd);
+  });
+}
+
+async function confirmTarget(client) {
+  const database = await assertConnectedDatabase(client);
+  console.log(`Target database: ${database}`);
+  const answer = await promptLine('Type the database name to confirm: ');
+  if (answer === '') throw new Error('Confirmation is required. Nothing was changed.');
+  if (answer !== database) throw new Error('Confirmation did not match. Nothing was changed.');
 }
 
 // ── Schema inspection ────────────────────────────────────────────────────────
@@ -368,14 +430,14 @@ async function apply(client, ids) {
     const filename = fileForId(id);
     if (recorded.has(filename)) throw new Error(`Migration ${id} is already recorded.`);
 
-    await assertConnectedDatabase(client);
+    const database = await assertConnectedDatabase(client);
     const prerequisites = await runChecks(PREREQUISITES[id], client);
     if (prerequisites.failed.length) {
       throw new Error(`Migration ${id} prerequisites failed: ${prerequisites.failed.join('; ')}`);
     }
 
     const { sql, checksum } = readMigration(filename);
-    console.log(`${filename}\n  sha256 ${checksum}`);
+    console.log(`${filename} on ${database}\n  sha256 ${checksum}`);
     try {
       await client.query(sql);
     } catch (err) {
@@ -411,13 +473,23 @@ async function main() {
   await client.connect();
   try {
     await assertConnectedDatabase(client);
+    if (CONFIRMED_COMMANDS.includes(command)) await confirmTarget(client);
     await commands[command](client);
   } finally {
     await client.end();
   }
 }
 
-main().catch((err) => {
-  console.error(`Migration failed: ${err.message}`);
-  process.exit(1);
-});
+// Exiting explicitly stops open terminal input from keeping the process alive.
+// The write callbacks let pending output reach the terminal first.
+function finish(code) {
+  process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+}
+
+main().then(
+  () => finish(process.exitCode || 0),
+  (err) => {
+    console.error(`Migration failed: ${err.message}`);
+    finish(1);
+  },
+);
