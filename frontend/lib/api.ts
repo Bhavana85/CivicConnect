@@ -1,11 +1,9 @@
 /**
- * CivicConnect — Local Storage Backend (Prototype Mode)
- * 
- * This replaces all backend API calls with localStorage-based operations.
- * No backend server needed — everything runs in the browser.
+ * CivicConnect — frontend data layer
+ *
+ * Authentication goes through the backend. Features that have not moved to the
+ * backend yet still use localStorage, so nothing they store is authoritative.
  */
-
-// Prototype mode — no bcrypt needed, passwords stored as plain text
 
 // ── Types ───────────────────────────────────────────────────────────────────
 export type ReportStatus =
@@ -135,19 +133,6 @@ export function computeDefaultPriority(category: string, title = '', description
   return 'MEDIUM';
 }
 
-interface User {
-  id: number;
-  full_name: string;
-  email: string;
-  phone: string;
-  password_hash: string;
-  ward_number: number | null;
-  preferred_lang: string;
-  is_verified: boolean;
-  role: string;
-  created_at: string;
-}
-
 export interface Report {
   id: number;
   user_id: number;
@@ -242,12 +227,6 @@ function getNextId(): number {
 }
 
 // ── Seed Data ───────────────────────────────────────────────────────────────
-const SEED_USERS: User[] = [
-  { id: 1, full_name: 'Admin User', email: 'admin@civicconnect.gov', phone: '+919000000001', password_hash: 'admin123', ward_number: null, preferred_lang: 'en', is_verified: true, role: 'admin', created_at: new Date().toISOString() },
-  { id: 2, full_name: 'Demo Citizen', email: 'citizen@example.com', phone: '+919000000002', password_hash: 'citizen123', ward_number: 73, preferred_lang: 'en', is_verified: true, role: 'citizen', created_at: new Date().toISOString() },
-  { id: 3, full_name: 'Ward 73 Officer', email: 'gov73@bbmp.gov.in', phone: '+919000000003', password_hash: 'gov123', ward_number: 73, preferred_lang: 'en', is_verified: true, role: 'government', created_at: new Date().toISOString() },
-];
-
 const SEED_REPORTS: Report[] = [
   { id: 10, user_id: 2, category: 'pothole', title: 'Pothole on MG Road', description: 'Massive pothole causing traffic slowdowns and danger to two-wheelers. Located right at the bus stop making it extremely hazardous during monsoon.', lat: 12.9716, lng: 77.5946, address_text: 'MG Road, near Metro Station', ward_number: 73, status: 'RESOLVED', priority: 'HIGH', upvotes: 12, photo_url: 'https://images.unsplash.com/photo-1594818898109-44704f1098e3?auto=format&fit=crop&w=800&q=80', after_photo_url: 'https://images.unsplash.com/photo-1581092160607-ee67df30d0fd?auto=format&fit=crop&w=800&q=80', reporter_name: 'Demo Citizen', is_verified: true, report_count: 5, created_at: new Date(Date.now() - 86400000).toISOString(), updated_at: new Date().toISOString() },
   { id: 11, user_id: 2, category: 'streetlight', title: 'Broken Streetlight on 12th Main', description: 'Streetlight has been out for 3 days. The entire stretch is pitch dark at night, making it unsafe for pedestrians and cyclists.', lat: 12.9784, lng: 77.6408, address_text: '12th Main, Indiranagar', ward_number: 73, status: 'SUBMITTED', priority: 'MEDIUM', upvotes: 4, photo_url: 'https://images.unsplash.com/photo-1617953141700-ace986f13467?auto=format&fit=crop&w=800&q=80', after_photo_url: null, reporter_name: 'Demo Citizen', is_verified: true, report_count: 5, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
@@ -317,14 +296,15 @@ const SEED_BUDGET: BudgetItem[] = [
 ];
 
 // ── Initialize Store ────────────────────────────────────────────────────────
-const STORE_VERSION = '12'; // Increment to force re-seed for priority support
+const STORE_VERSION = '13'; // Increment to force re-seed for the corrected government credential
 
 function initStore() {
   if (typeof window === 'undefined') return;
+  // Older versions kept accounts and plain-text passwords here.
+  localStorage.removeItem('cc_store_users');
   const currentVersion = localStorage.getItem('cc_store_version');
   if (currentVersion !== STORE_VERSION) {
     // Clear old data and re-seed
-    setStore('users', SEED_USERS);
     setStore('reports', SEED_REPORTS);
     setStore('status_history', SEED_STATUS_HISTORY);
     setStore('forum_posts', SEED_FORUM);
@@ -347,108 +327,122 @@ function initStore() {
 // Auto-initialize on import
 if (typeof window !== 'undefined') initStore();
 
-// ── Simulated JWT ───────────────────────────────────────────────────────────
-function makeToken(user: User): string {
-  // Simple base64 token for prototype
-  const payload = { id: user.id, role: user.role, is_verified: user.is_verified, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 };
-  return btoa(JSON.stringify(payload));
+// ── Session ─────────────────────────────────────────────────────────────────
+// The session itself is an HttpOnly cookie that JavaScript cannot read. These
+// keys only remember who is signed in for the interface. They must never be used
+// to authorize anything: the backend checks the cookie and the database on every
+// protected request.
+const SESSION_HINT_KEYS = ['cc_user_id', 'cc_user_role', 'cc_user_name', 'cc_user_verified'];
+
+export interface SessionUser {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  ward_number: number | null;
+  preferred_lang: string;
+  is_verified: boolean;
+  role: string;
+  created_at: string;
 }
 
-function parseToken(): { id: number; role: string; is_verified: boolean } | null {
+function storeSessionHints(user: SessionUser) {
+  localStorage.setItem('cc_user_id', String(user.id));
+  localStorage.setItem('cc_user_role', user.role);
+  localStorage.setItem('cc_user_name', user.full_name || '');
+  localStorage.setItem('cc_user_verified', String(user.is_verified));
+}
+
+function clearSessionHints() {
+  [...SESSION_HINT_KEYS, 'cc_user_ward', 'cc_token'].forEach(key => localStorage.removeItem(key));
+}
+
+function getLocalSession(): { id: any; role: string; is_verified: boolean } | null {
+  if (typeof window === 'undefined') return null;
+  const id = localStorage.getItem('cc_user_id');
+  const role = localStorage.getItem('cc_user_role');
+  if (!id || !role) return null;
+  return { id, role, is_verified: localStorage.getItem('cc_user_verified') === 'true' };
+}
+
+function currentDisplayUser() {
+  return { full_name: localStorage.getItem('cc_user_name') || '' };
+}
+
+// ── Backend requests ────────────────────────────────────────────────────────
+// The API must share a site with the frontend (the same domain, or subdomains of
+// it) so the SameSite=Strict session cookie is sent.
+export function apiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured) return configured.replace(/\/$/, '');
+  return `${window.location.protocol}//${window.location.hostname}:5000`;
+}
+
+export async function apiRequest<T = any>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  let response: Response;
   try {
-    const token = localStorage.getItem('cc_token');
-    if (!token) return null;
-    return JSON.parse(atob(token));
-  } catch { return null; }
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: options.method || 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CC-CSRF': '1' },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw { response: { data: { error: 'The service is unavailable. Please try again.' }, status: 503 } };
+  }
+  const data = await response.json().catch(() => ({ error: 'The service is unavailable. Please try again.' }));
+  if (!response.ok) throw { response: { data, status: response.status } };
+  return data;
 }
 
 // ── Auth API ────────────────────────────────────────────────────────────────
 export async function login(data: { identifier: string; password: string; roleType?: string }) {
-  initStore();
-  const users = getStore<User>('users', SEED_USERS);
-  const { identifier, password, roleType = 'citizen' } = data;
-
-  let user: User | undefined;
-  const cleanIdentifier = identifier.trim().toLowerCase();
-  
-  if (roleType === 'citizen') {
-    user = users.find(u => u.email.toLowerCase() === cleanIdentifier && u.role === 'citizen');
-  } else if (roleType === 'government') {
-    const ward = parseInt(identifier.trim()) || 0;
-    user = users.find(u => u.ward_number === ward && u.role === 'government');
-  } else if (roleType === 'admin') {
-    const isAdminAlias = cleanIdentifier === 'admin';
-    user = users.find(u => (u.email.toLowerCase() === cleanIdentifier || (isAdminAlias && u.email === 'admin@civicconnect.gov')) && u.role === 'admin');
-  }
-
-  if (!user) {
-    throw { response: { data: { error: 'Invalid credentials. User not found.' }, status: 401 } };
-  }
-
-  // Simple plain-text password comparison for prototype
-  const isValid = (password === user.password_hash);
-
-  if (!isValid) {
-    throw { response: { data: { error: 'Invalid credentials. Wrong password.' }, status: 401 } };
-  }
-
-  const token = makeToken(user);
-  const { password_hash: _, ...userPublic } = user;
-  return { data: { user: userPublic, token } };
+  const result = await apiRequest<{ user: SessionUser; permissions: string[] }>('/api/auth/login', { method: 'POST', body: data });
+  storeSessionHints(result.user);
+  return { data: result };
 }
 
 export async function register(data: { full_name: string; email: string; phone: string; password: string }) {
-  initStore();
-  const users = getStore<User>('users', SEED_USERS);
-  const { full_name, email, phone, password } = data;
+  const result = await apiRequest<{ user: SessionUser; permissions: string[] }>('/api/auth/register', { method: 'POST', body: data });
+  storeSessionHints(result.user);
+  return { data: result };
+}
 
-  if (!full_name || !email || !phone || !password) {
-    throw { response: { data: { error: 'All fields are required.' }, status: 400 } };
+export async function logout() {
+  try {
+    await apiRequest('/api/auth/logout', { method: 'POST' });
+  } finally {
+    clearSessionHints();
   }
+}
 
-  if (users.find(u => u.email === email)) {
-    throw { response: { data: { error: 'Email already registered.' }, status: 409 } };
+/** Asks the backend who is signed in. Returns null when there is no valid session. */
+export async function getCurrentUser(): Promise<SessionUser | null> {
+  try {
+    const { user } = await apiRequest<{ user: SessionUser }>('/api/auth/me');
+    storeSessionHints(user);
+    return user;
+  } catch (err: any) {
+    if (err?.response?.status === 401) {
+      clearSessionHints();
+      return null;
+    }
+    throw err;
   }
-
-  const id = getNextId();
-  const user: User = {
-    id, full_name, email, phone, password_hash: password,
-    ward_number: null, preferred_lang: 'en',
-    is_verified: false, role: 'citizen', created_at: new Date().toISOString(),
-  };
-  users.push(user);
-  setStore('users', users);
-
-  const token = makeToken(user);
-  const { password_hash: _, ...userPublic } = user;
-  return { data: { user: userPublic, token } };
 }
 
 export async function getUsers() {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'admin') {
     throw { response: { data: { error: 'Unauthorized.' }, status: 403 } };
   }
-  const users = getStore<User>('users', SEED_USERS);
-  // Do not send passwords to the frontend
-  const safeUsers = users.map(u => {
-    const { password_hash, ...safe } = u;
-    return safe;
-  });
-  return { data: { users: safeUsers } };
+  // Accounts live only on the server. The user list returns with Government account management.
+  return { data: { users: [] as any[] } };
 }
 
-export async function deleteUser(id: number) {
-  initStore();
-  const tokenData = parseToken();
-  if (!tokenData || tokenData.role !== 'admin') {
-    throw { response: { data: { error: 'Unauthorized.' }, status: 403 } };
-  }
-  let users = getStore<User>('users', SEED_USERS);
-  users = users.filter(u => u.id !== id);
-  setStore('users', users);
-  return { data: { success: true } };
+export async function deleteUser(id: number | string) {
+  throw { response: { data: { error: 'Account management is not available yet.' }, status: 501 } };
 }
 
 // ── Reports API ─────────────────────────────────────────────────────────────
@@ -456,7 +450,7 @@ export async function getReports(params?: Record<string, string>) {
   initStore();
   let reports = getStore<Report>('reports', SEED_REPORTS);
   const history = getStore<ReportStatusHistory>('status_history', SEED_STATUS_HISTORY);
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
 
   // Normalize statuses and attach history
   reports = reports.map(r => {
@@ -470,10 +464,8 @@ export async function getReports(params?: Record<string, string>) {
     };
   });
 
-  // Filter based on user role
-  if (tokenData?.role === 'government') {
-    reports = reports.filter(r => r.is_verified === true);
-  } else if (tokenData?.role === 'citizen') {
+  // Citizens see verified reports and their own pending reports; government sees all reports.
+  if (tokenData?.role === 'citizen') {
     reports = reports.filter(r => r.is_verified === true || r.user_id === tokenData.id);
   }
   // admin sees all reports
@@ -538,7 +530,7 @@ export async function getReportStatusHistory(reportId: string | number) {
 
 export async function createReport(data: { category: string; title: string; description?: string; lat: number; lng: number; address_text?: string; ward_number?: number; photo_url?: string; priority?: string }) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
 
   const reports = getStore<Report>('reports', SEED_REPORTS);
@@ -569,8 +561,7 @@ export async function createReport(data: { category: string; title: string; desc
     }
   }
 
-  const users = getStore<User>('users', SEED_USERS);
-  const user = users.find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
   const id = getNextId();
   const now = new Date().toISOString();
   const report: Report = {
@@ -613,7 +604,7 @@ export async function updateReportStatus(
   after_photo_url?: string
 ) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || (tokenData.role !== 'government' && tokenData.role !== 'admin')) {
     throw { response: { data: { error: 'Only administrators and ward officers can update complaint status.' }, status: 403 } };
   }
@@ -653,7 +644,7 @@ export async function updateReportStatus(
   setStore('reports', reports);
 
   // Add history record
-  const user = getStore<User>('users', SEED_USERS).find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
   const historyEntry: ReportStatusHistory = {
     id: getNextId(),
     report_id: id,
@@ -680,7 +671,7 @@ export async function updateReportPriority(
   remark?: string
 ) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || (tokenData.role !== 'government' && tokenData.role !== 'admin')) {
     throw { response: { data: { error: 'Only administrators and ward officers can update complaint priority.' }, status: 403 } };
   }
@@ -701,7 +692,7 @@ export async function updateReportPriority(
   report.updated_at = new Date().toISOString();
   setStore('reports', reports);
 
-  const user = getStore<User>('users', SEED_USERS).find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
   const changerName = user?.full_name || (tokenData.role === 'admin' ? 'Municipal Administrator' : 'Ward Officer');
   const auditRemark = `Priority changed from ${oldPriority} to ${targetPriority}${remark ? ': ' + remark : ''}`;
   const historyEntry: ReportStatusHistory = {
@@ -726,7 +717,7 @@ export async function updateReportPriority(
 
 export async function verifyReport(id: number, is_valid: boolean, remark?: string) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'admin') {
     throw { response: { data: { error: 'Only admins can verify reports.' }, status: 403 } };
   }
@@ -773,11 +764,10 @@ export async function getComments(id: string) {
 
 export async function addComment(id: string, body: string) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
   const comments = getStore<Comment>('comments', []);
-  const users = getStore<User>('users', SEED_USERS);
-  const user = users.find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
   const comment: Comment = {
     id: getNextId(), report_id: parseInt(id), user_id: tokenData.id,
     body, author_name: user?.full_name || 'Citizen', created_at: new Date().toISOString(),
@@ -789,7 +779,7 @@ export async function addComment(id: string, body: string) {
 
 export async function likeIssue(id: string) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
   const reports = getStore<Report>('reports', SEED_REPORTS);
   const report = reports.find(r => r.id === parseInt(id));
@@ -828,7 +818,7 @@ export async function getBudgetYears() {
 
 export async function updateBudgetItem(id: number, data: { allocated_amount?: number; spent_amount?: number }) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
   if (tokenData.role !== 'government') throw { response: { data: { error: 'Only government users can edit budget data.' }, status: 403 } };
   const items = getStore<BudgetItem>('budget', SEED_BUDGET);
@@ -851,11 +841,10 @@ export async function getForumPosts(ward?: number) {
 
 export async function createForumPost(data: { title?: string; body: string; ward_number?: number; parent_id?: number }) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
   const posts = getStore<ForumPost>('forum_posts', SEED_FORUM);
-  const users = getStore<User>('users', SEED_USERS);
-  const user = users.find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
   const post: ForumPost = {
     id: getNextId(), user_id: tokenData.id, title: data.title || null, body: data.body,
     ward_number: data.ward_number || null, parent_id: data.parent_id || null,
@@ -879,7 +868,7 @@ export async function getForumReplies(id: string) {
 
 export async function upvoteForumPost(id: string) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
   const posts = getStore<ForumPost>('forum_posts', SEED_FORUM);
   const post = posts.find(p => p.id === parseInt(id));
@@ -895,16 +884,13 @@ export async function getAlerts(ward?: number) {
   return { data: { alerts } };
 }
 
-// ── OTP (stub) ──────────────────────────────────────────────────────────────
-export async function requestOTP(phone: string, ward: number) {
-  return { data: { message: 'OTP sent (prototype mode: use 123456)' } };
+// ── Residency OTP ───────────────────────────────────────────────────────────
+export async function requestOTP() {
+  return { data: await apiRequest('/api/auth/request-otp', { method: 'POST' }) };
 }
 
-export async function verifyOTP(phone: string, otp: string) {
-  if (otp === '123456') {
-    return { data: { message: 'Verified!', token: '' } };
-  }
-  throw { response: { data: { error: 'Invalid OTP' }, status: 400 } };
+export async function verifyOTP(otp: string) {
+  return { data: await apiRequest('/api/auth/verify-otp', { method: 'POST', body: { otp } }) };
 }
 
 // ── Elections & Volunteers ──────────────────────────────────────────────────
@@ -965,7 +951,7 @@ export async function getElections() {
 }
 
 export async function createElection(data: Omit<Election, 'id'>) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage elections.' }, status: 403 } };
   const items = getStore<Election>('elections', SEED_ELECTIONS);
   const item: Election = { id: getNextId(), ...data };
@@ -975,7 +961,7 @@ export async function createElection(data: Omit<Election, 'id'>) {
 }
 
 export async function updateElection(id: number, data: Partial<Omit<Election, 'id'>>) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage elections.' }, status: 403 } };
   const items = getStore<Election>('elections', SEED_ELECTIONS);
   const item = items.find(e => e.id === id);
@@ -989,7 +975,7 @@ export async function updateElection(id: number, data: Partial<Omit<Election, 'i
 }
 
 export async function deleteElection(id: number) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage elections.' }, status: 403 } };
   let items = getStore<Election>('elections', SEED_ELECTIONS);
   items = items.filter(e => e.id !== id);
@@ -1003,7 +989,7 @@ export async function getVolunteerPrograms() {
 }
 
 export async function createVolunteerProgram(data: Omit<VolunteerProgram, 'id'>) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage programs.' }, status: 403 } };
   const items = getStore<VolunteerProgram>('volunteers', SEED_VOLUNTEERS);
   const item: VolunteerProgram = { id: getNextId(), ...data };
@@ -1013,7 +999,7 @@ export async function createVolunteerProgram(data: Omit<VolunteerProgram, 'id'>)
 }
 
 export async function updateVolunteerProgram(id: number, data: Partial<Omit<VolunteerProgram, 'id'>>) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage programs.' }, status: 403 } };
   const items = getStore<VolunteerProgram>('volunteers', SEED_VOLUNTEERS);
   const item = items.find(v => v.id === id);
@@ -1028,7 +1014,7 @@ export async function updateVolunteerProgram(id: number, data: Partial<Omit<Volu
 }
 
 export async function deleteVolunteerProgram(id: number) {
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'government') throw { response: { data: { error: 'Only government can manage programs.' }, status: 403 } };
   let items = getStore<VolunteerProgram>('volunteers', SEED_VOLUNTEERS);
   items = items.filter(v => v.id !== id);
@@ -1038,7 +1024,7 @@ export async function deleteVolunteerProgram(id: number) {
 
 export async function joinVolunteerProgram(programId: number) {
   initStore(); initHubData();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || tokenData.role !== 'citizen') {
     throw { response: { data: { error: 'Only citizens can join volunteer programs.' }, status: 403 } };
   }
@@ -1049,8 +1035,7 @@ export async function joinVolunteerProgram(programId: number) {
     throw { response: { data: { error: 'You have already joined this program.' }, status: 400 } };
   }
 
-  const users = getStore<User>('users', SEED_USERS);
-  const user = users.find(u => u.id === tokenData.id);
+  const user = currentDisplayUser();
 
   const programs = getStore<VolunteerProgram>('volunteers', SEED_VOLUNTEERS);
   const program = programs.find(p => p.id === programId);
@@ -1078,7 +1063,7 @@ export async function joinVolunteerProgram(programId: number) {
 
 export async function getVolunteerParticipants(programId?: number) {
   initStore(); initHubData();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData || (tokenData.role !== 'government' && tokenData.role !== 'admin')) {
     throw { response: { data: { error: 'Unauthorized to view participants.' }, status: 403 } };
   }
@@ -1329,7 +1314,7 @@ export async function getFeedback(reportId: string | number) {
 
 export async function submitFeedback(reportId: string | number, input: SubmitFeedbackInput) {
   initStore();
-  const tokenData = parseToken();
+  const tokenData = getLocalSession();
   if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
 
   const feedbackStore = getStore<Feedback>('feedback', SEED_FEEDBACK);

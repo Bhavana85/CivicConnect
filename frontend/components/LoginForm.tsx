@@ -2,11 +2,11 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Building, Shield, User, Loader2, LogIn } from 'lucide-react';
+import { Building, User, Loader2, LogIn } from 'lucide-react';
 import { login } from '../lib/api';
 import toast from 'react-hot-toast';
 
-type Role = 'citizen' | 'government' | 'admin';
+type Role = 'citizen' | 'government';
 
 export default function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
   const { t } = useTranslation();
@@ -22,11 +22,14 @@ export default function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => vo
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(identifier.trim())) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const res = await login({ identifier, password, roleType: activeTab });
-      localStorage.setItem('cc_token', res.data.token);
-      localStorage.setItem('cc_user_role', res.data.user.role);
       toast.success(`Welcome back, ${res.data.user.full_name || 'User'}!`);
       onLoginSuccess();
     } catch (err: any) {
@@ -36,20 +39,12 @@ export default function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => vo
     }
   };
 
-  const getLabel = () => {
-    switch (activeTab) {
-      case 'citizen': return 'Email Address';
-      case 'government': return 'Jurisdiction Area (Ward Number)';
-      case 'admin': return 'Admin ID / Email';
-      default: return 'Email';
-    }
-  };
+  const getLabel = () => 'Email Address';
 
   const getPlaceholder = () => {
     switch (activeTab) {
-      case 'citizen': return 'e.g. citizen@example.com';
-      case 'government': return 'e.g. 73';
-      case 'admin': return 'admin@civicconnect.gov';
+      case 'citizen': return 'e.g. you@example.com';
+      case 'government': return 'e.g. officer@example.com';
       default: return '';
     }
   };
@@ -76,26 +71,15 @@ export default function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => vo
           <Building size={18} />
           Government
         </button>
-        <button
-          onClick={() => { setActiveTab('admin'); setIdentifier(''); setPassword(''); }}
-          className={`flex-1 py-4 text-sm font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
-            activeTab === 'admin' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100'
-          }`}
-        >
-          <Shield size={18} />
-          Admin
-        </button>
       </div>
 
       <div className="p-8">
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold text-gray-900 mb-2">
-            {activeTab === 'citizen' ? 'Citizen Portal' : activeTab === 'government' ? 'Municipal Portal' : 'System Admin'}
+            {activeTab === 'citizen' ? 'Citizen Portal' : 'Municipal Portal'}
           </h2>
           <p className="text-sm text-gray-500">
-            {activeTab === 'citizen' ? 'Sign in to report issues and join the community.' : 
-             activeTab === 'government' ? 'Sign in to manage and resolve ward issues.' : 
-             'Secure access for platform administrators.'}
+            {activeTab === 'citizen' ? 'Sign in to report issues and join the community.' : 'Sign in to manage and resolve ward issues.'}
           </p>
         </div>
 
@@ -103,7 +87,7 @@ export default function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => vo
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-1.5">{getLabel()}</label>
             <input
-              type={activeTab === 'citizen' ? 'email' : 'text'}
+              type="email"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}

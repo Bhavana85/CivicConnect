@@ -163,11 +163,13 @@ export default function ComplaintsPage() {
       const res = await getReports();
       const allReports: Report[] = res.data.reports || [];
       const userName = localStorage.getItem('cc_user_name') || '';
-      
-      // Filter to only the current user's reports (or demo user #2)
-      const myReports = allReports.filter((r: any) =>
-        r.reporter_name === userName || r.user_id === 2
-      );
+      const currentUserId = localStorage.getItem('cc_user_id');
+
+      const myReports = allReports.filter((r: any) => {
+        if (currentUserId && String(r.user_id) === currentUserId) return true;
+        if (userName && r.reporter_name === userName) return true;
+        return false;
+      });
 
       setComplaints(
         myReports.sort(

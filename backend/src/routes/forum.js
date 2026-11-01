@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../models/db');
-const { authMiddleware, requireVerified } = require('../middleware/authMiddleware');
+const { authMiddleware, requireVerifiedWhenOtpEnabled } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -50,7 +50,7 @@ router.get('/:id/replies', async (req, res) => {
 });
 
 // ── POST /api/forum ───────────────────────────────────────────────────────────
-router.post('/', authMiddleware, requireVerified, async (req, res) => {
+router.post('/', authMiddleware, requireVerifiedWhenOtpEnabled, async (req, res) => {
   const { title, body, ward_number, parent_id } = req.body;
   if (!body) return res.status(400).json({ error: 'Post body is required.' });
   try {

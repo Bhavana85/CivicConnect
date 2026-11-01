@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../models/db');
-const { authMiddleware, requireAdmin } = require('../middleware/authMiddleware');
+const { authMiddleware, requirePermission } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -34,7 +34,7 @@ router.get('/', async (req, res) => {
 });
 
 // ── POST /api/alerts ──────────────────────────────────────────────────────────
-router.post('/', authMiddleware, requireAdmin, async (req, res) => {
+router.post('/', authMiddleware, requirePermission('alerts.manage'), async (req, res) => {
   const { alert_type, title_en, title_kn, body_en, body_kn, severity, ward_numbers, expires_at } = req.body;
   if (!alert_type || !title_en || !body_en) {
     return res.status(400).json({ error: 'alert_type, title_en, and body_en are required.' });
@@ -59,7 +59,7 @@ router.post('/', authMiddleware, requireAdmin, async (req, res) => {
 });
 
 // ── DELETE /api/alerts/:id ────────────────────────────────────────────────────
-router.delete('/:id', authMiddleware, requireAdmin, async (req, res) => {
+router.delete('/:id', authMiddleware, requirePermission('alerts.manage'), async (req, res) => {
   try {
     if (db.isInMemory) {
       const alert = db.store.alerts.find(a => a.id == req.params.id);

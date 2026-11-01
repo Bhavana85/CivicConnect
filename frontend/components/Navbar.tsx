@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
+import { getCurrentUser, logout } from '../lib/api';
 import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList } from 'lucide-react';
 
 const NAV_LINKS = [
@@ -12,8 +13,9 @@ const NAV_LINKS = [
   { key: 'nav.report',     href: '/report',     icon: <MapPin size={16} />,         citizenOnly: true,  hideForGov: false },
   { key: 'nav.complaints', href: '/complaints', icon: <ClipboardList size={16} />,  citizenOnly: true,  hideForGov: false },
   { key: 'nav.budget',     href: '/budget',     icon: <BarChart2 size={16} />,      citizenOnly: false, hideForGov: false },
+  { key: 'nav.forum',      href: '/forum',      icon: <ClipboardList size={16} />,  citizenOnly: false, hideForGov: false, governmentOnly: true },
   { key: 'nav.hub',        href: '/hub',        icon: <Inbox size={16} />,          citizenOnly: false, hideForGov: false },
-  { key: 'nav.forum',      href: '/forum',      icon: <MessageSquare size={16} />,  citizenOnly: false, hideForGov: false },
+  { key: 'nav.forum',      href: '/forum',      icon: <MessageSquare size={16} />,  citizenOnly: false, hideForGov: true },
   { key: 'nav.alerts',     href: '/alerts',     icon: <Bell size={16} />,           citizenOnly: false, hideForGov: false },
 ];
 
@@ -31,13 +33,12 @@ export default function Navbar() {
     const handleScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener('scroll', handleScroll);
     setUserRole(localStorage.getItem('cc_user_role') || '');
+    getCurrentUser().then(user => setUserRole(user?.role || '')).catch(() => {});
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('cc_token');
-    localStorage.removeItem('cc_user_role');
-    localStorage.removeItem('cc_user_name');
+  const handleLogout = async () => {
+    await logout().catch(() => {});
     document.documentElement.setAttribute('data-theme', 'citizen');
     router.replace('/login');
   };
@@ -100,6 +101,7 @@ export default function Navbar() {
           {mounted && NAV_LINKS
             .filter(link => {
               if (link.hideForGov && userRole === 'government') return false;
+              if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
               if (link.citizenOnly && userRole !== 'citizen') return false;
               return true;
             })
@@ -136,7 +138,7 @@ export default function Navbar() {
                 }}
               >
                 <span style={{ fontSize: '0.9rem' }}>{link.icon}</span>
-                {t(link.key)}
+                {userRole === 'government' && link.href === '/forum' ? 'Reported Issues' : t(link.key)}
               </Link>
             );
           })}
@@ -209,6 +211,7 @@ export default function Navbar() {
           {NAV_LINKS
             .filter(link => {
               if (link.hideForGov && userRole === 'government') return false;
+              if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
               if (link.citizenOnly && userRole !== 'citizen') return false;
               return true;
             })
@@ -233,7 +236,7 @@ export default function Navbar() {
                   marginBottom: 4,
                 }}
               >
-                {link.icon} {t(link.key)}
+                {link.icon} {userRole === 'government' && link.href === '/forum' ? 'Reported Issues' : t(link.key)}
               </Link>
             );
           })}

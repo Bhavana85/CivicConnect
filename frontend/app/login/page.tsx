@@ -3,18 +3,19 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { Building, Shield, User, Loader2, LogIn, UserPlus, Eye, EyeOff, Landmark } from 'lucide-react';
-import { login, register } from '@/lib/api';
+import { Building, User, Loader2, LogIn, UserPlus, Eye, EyeOff, Landmark } from 'lucide-react';
+import { login, register, getCurrentUser } from '@/lib/api';
 import toast from 'react-hot-toast';
 
-type Role   = 'citizen' | 'government' | 'admin';
+type Role = 'citizen' | 'government';
 type Screen = 'login' | 'signup';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 const ROLES = {
-  citizen:    { label: 'Citizen',    icon: <User     size={16} />, accent: '#2563eb', idLabel: 'Email Address',            idType: 'email', idPlaceholder: 'you@example.com'       },
-  admin:      { label: 'Admin',      icon: <Shield   size={16} />, accent: '#7c3aed', idLabel: 'Admin Email',              idType: 'email', idPlaceholder: 'admin@civicconnect.gov' },
-  government: { label: 'Government', icon: <Building size={16} />, accent: '#0891b2', idLabel: 'Ward / Jurisdiction No.',   idType: 'text',  idPlaceholder: 'e.g. 73'               },
-};
+  citizen:    { label: 'Citizen',    icon: <User     size={16} />, accent: '#2563eb', idLabel: 'Email Address', idType: 'email', idPlaceholder: 'you@example.com' },
+  government: { label: 'Government', icon: <Building size={16} />, accent: '#0891b2', idLabel: 'Email Address', idType: 'email', idPlaceholder: 'officer@example.com' },
+} as const;
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,19 +32,22 @@ export default function LoginPage() {
 
   // Already logged in → go home
   useEffect(() => {
-    if (localStorage.getItem('cc_token')) router.replace('/');
+    getCurrentUser().then(user => { if (user) router.replace('/'); }).catch(() => {});
   }, [router]);
 
   const reset = () => { setIdentifier(''); setPassword(''); setFullName(''); setPhone(''); };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedIdentifier = identifier.trim();
+    if (!EMAIL_PATTERN.test(trimmedIdentifier)) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await login({ identifier, password, roleType: role });
-      localStorage.setItem('cc_token',     res.data.token);
-      localStorage.setItem('cc_user_role', res.data.user.role);
-      localStorage.setItem('cc_user_name', res.data.user.full_name || '');
+      const res = await login({ identifier: trimmedIdentifier, password, roleType: role });
       document.documentElement.setAttribute('data-theme', res.data.user.role);
       toast.success(`Welcome, ${res.data.user.full_name || 'User'}!`);
       router.replace('/');
@@ -54,12 +58,26 @@ export default function LoginPage() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!EMAIL_PATTERN.test(identifier.trim())) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+
+    const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
+    if (!passwordPattern.test(password)) {
+      toast.error('Password must be 8-72 characters with letters, numbers, and special characters.');
+      return;
+    }
+
+    const normalizedPhone = phone.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(normalizedPhone)) {
+      toast.error('Phone number must be exactly 10 digits.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await register({ full_name: fullName, email: identifier, phone, password });
-      localStorage.setItem('cc_token',     res.data.token);
-      localStorage.setItem('cc_user_role', res.data.user.role);
-      localStorage.setItem('cc_user_name', res.data.user.full_name || '');
+      const res = await register({ full_name: fullName, email: identifier.trim(), phone: normalizedPhone, password });
       document.documentElement.setAttribute('data-theme', res.data.user.role);
       toast.success('Account created! Welcome');
       router.replace('/');
@@ -146,7 +164,7 @@ export default function LoginPage() {
             <>
               {/* Role selector */}
               <div style={{ display: 'flex', gap: 8, marginBottom: 22 }}>
-                {(Object.keys(ROLES) as Role[]).map(r => (
+                {(Object.keys(ROLES) as Array<keyof typeof ROLES>).map(r => (
                   <button key={r} onClick={() => { setRole(r); setIdentifier(''); if (r !== 'citizen') setScreen('login'); }} style={{
                     flex: 1, padding: '9px 4px', border: `1.5px solid ${role === r ? ROLES[r].accent : '#e2e8f0'}`,
                     borderRadius: 10, cursor: 'pointer', fontWeight: 700, fontSize: '0.72rem',
@@ -201,8 +219,9 @@ export default function LoginPage() {
               </div>
               <div>
                 <label style={lbl}>Phone Number</label>
-                <input required type="tel" value={phone} onChange={e => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
+                <input required type="tel" value={phone} maxLength={10} inputMode="numeric"
+                  onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9876543210" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
               </div>
               <div style={{ position: 'relative' }}>
                 <label style={lbl}>Password</label>

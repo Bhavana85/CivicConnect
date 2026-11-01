@@ -1,16 +1,74 @@
 const express = require('express');
 const db = require('../models/db');
-const { authMiddleware, requireRole } = require('../middleware/authMiddleware');
+const { authMiddleware, optionalAuth, requirePermission } = require('../middleware/authMiddleware');
+const { hasPermission } = require('../middleware/permissions');
 
 const router = express.Router();
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isValidUuid(value) {
+  if (typeof value !== 'string') return false;
+  return UUID_REGEX.test(value);
+}
+
+router.param('id', (req, res, next, id) => {
+  if (!db.isInMemory && !isValidUuid(id)) {
+    return res.status(400).json({ error: 'Invalid report id.' });
+  }
+  next();
+});
+
+// ── Complaint visibility ─────────────────────────────────────────────────────
+// A complaint becomes public once it passes verification. Until then only its
+// reporter and government users can see it. Identity details are never public.
+const PUBLIC_STATUSES = ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
+
+function isStaff(user) {
+  return hasPermission(user, 'complaints.manage');
+}
+
+function isOwner(report, user) {
+  return Boolean(user) && String(report.user_id) === String(user.id);
+}
+
+function canViewReport(report, user) {
+  return PUBLIC_STATUSES.includes(normalizeStatus(report.status)) || isStaff(user) || isOwner(report, user);
+}
+
+function toVisibleReport(report, user) {
+  if (isStaff(user)) return report;
+  const { user_id, reporter_name, assigned_to, resolved_by, ...publicFields } = report;
+  return isOwner(report, user) ? { ...publicFields, assigned_to } : publicFields;
+}
+
+function toVisibleHistory(entry, report, user) {
+  if (isStaff(user)) return entry;
+  const { id, report_id, old_status, new_status, changed_at } = entry;
+  const publicEntry = { id, report_id, old_status, new_status, changed_at };
+  if (!isOwner(report, user)) return publicEntry;
+  const changed_by_role = entry.changed_by_role === 'citizen' ? 'citizen' : 'government';
+  return { ...publicEntry, remark: entry.remark || null, changed_by_role };
+}
+
+async function findReportForAccess(id) {
+  if (db.isInMemory) {
+    return db.store.reports.find(r => r.id == id) || null;
+  }
+  const result = await db.query('SELECT id, user_id, status FROM reports WHERE id = $1', [id]);
+  return result.rows[0] || null;
+}
+
 // ── GET /api/reports ─────────────────────────────────────────────────────────
-router.get('/', async (req, res) => {
+router.get('/', optionalAuth, async (req, res) => {
   const { status, category, ward, priority, sort, page = 1, limit = 20 } = req.query;
 
   try {
     if (db.isInMemory) {
       let reports = [...db.store.reports];
+      if (!isStaff(req.user)) {
+        reports = reports.filter(r => PUBLIC_STATUSES.includes(normalizeStatus(r.status)));
+      }
       if (status) {
         const normStatus = normalizeStatus(status);
         reports = reports.filter(r => normalizeStatus(r.status) === normStatus);
@@ -34,13 +92,19 @@ router.get('/', async (req, res) => {
       }
 
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      return res.json({ reports: reports.slice(offset, offset + parseInt(limit)), total: reports.length, page: parseInt(page), limit: parseInt(limit) });
+      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => toVisibleReport(r, req.user));
+      return res.json({ reports: pageOfReports, total: reports.length, page: parseInt(page), limit: parseInt(limit) });
     }
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
     const conditions = [];
     const values = [];
     let i = 1;
+    if (!isStaff(req.user)) {
+      conditions.push(`status = ANY($${i}::varchar[])`);
+      values.push(PUBLIC_STATUSES);
+      i++;
+    }
     if (status)   {
       const normStatus = normalizeStatus(status);
       conditions.push(`(status = $${i} OR UPPER(status) = $${i})`);
@@ -68,7 +132,12 @@ router.get('/', async (req, res) => {
       [...values, parseInt(limit), offset]
     );
     const countResult = await db.query(`SELECT COUNT(*) FROM reports ${where}`, values);
-    res.json({ reports: result.rows, total: parseInt(countResult.rows[0]?.count || 0), page: parseInt(page), limit: parseInt(limit) });
+    res.json({
+      reports: result.rows.map(r => toVisibleReport(r, req.user)),
+      total: parseInt(countResult.rows[0]?.count || 0),
+      page: parseInt(page),
+      limit: parseInt(limit),
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch reports.' });
@@ -82,15 +151,20 @@ router.get('/nearby', async (req, res) => {
 
   try {
     if (db.isInMemory) {
-      return res.json({ reports: db.store.reports.slice(0, 50) });
+      const reports = db.store.reports
+        .filter(r => PUBLIC_STATUSES.includes(normalizeStatus(r.status)))
+        .slice(0, 50)
+        .map(r => toVisibleReport(r, undefined));
+      return res.json({ reports });
     }
     const result = await db.query(
       `SELECT id, category, title, status, upvotes, ward_number, address_text,
          ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
          ST_Distance(location, ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')')) AS distance_m, created_at
-       FROM reports WHERE ST_DWithin(location, ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')'), $3)
+       FROM reports WHERE status = ANY($4::varchar[])
+         AND ST_DWithin(location, ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')'), $3)
        ORDER BY distance_m ASC LIMIT 50`,
-      [parseFloat(lat), parseFloat(lng), parseFloat(radius)]
+      [parseFloat(lat), parseFloat(lng), parseFloat(radius), PUBLIC_STATUSES]
     );
     res.json({ reports: result.rows });
   } catch (err) {
@@ -262,23 +336,50 @@ router.get('/stats', async (req, res) => {
   }
 });
 
+// ── GET /api/reports/mine ─────────────────────────────────────────────────────
+// The signed-in user's own complaints, at every status.
+router.get('/mine', authMiddleware, async (req, res) => {
+  try {
+    if (db.isInMemory) {
+      const reports = db.store.reports
+        .filter(r => isOwner(r, req.user))
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return res.json({ reports });
+    }
+    const result = await db.query(
+      `SELECT id, user_id, category, title, description, address_text, status, priority, upvotes, ward_number,
+         assigned_to, department, photo_url, after_photo_url, resolved_at,
+         ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, created_at, updated_at
+       FROM reports WHERE user_id = $1 ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+    res.json({ reports: result.rows });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to fetch your complaints.' });
+  }
+});
+
 // ── GET /api/reports/:id ──────────────────────────────────────────────────────
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAuth, async (req, res) => {
   try {
     if (db.isInMemory) {
       const report = db.store.reports.find(r => r.id == req.params.id);
-      if (!report) return res.status(404).json({ error: 'Report not found.' });
+      if (!report || !canViewReport(report, req.user)) return res.status(404).json({ error: 'Report not found.' });
       const history = (db.store.report_status_history || [])
         .filter(h => h.report_id == req.params.id)
-        .sort((a, b) => new Date(a.changed_at) - new Date(b.changed_at));
-      return res.json({ report: { ...report, status_history: history } });
+        .sort((a, b) => new Date(a.changed_at) - new Date(b.changed_at))
+        .map(h => toVisibleHistory(h, report, req.user));
+      return res.json({ report: { ...toVisibleReport(report, req.user), status_history: history } });
     }
     const result = await db.query(
       `SELECT r.*, ST_Y(r.location::geometry) AS lat, ST_X(r.location::geometry) AS lng, u.full_name AS reporter_name
        FROM reports r LEFT JOIN users u ON r.user_id = u.id WHERE r.id = $1`, [req.params.id]
     );
-    if (!result.rows.length) return res.status(404).json({ error: 'Report not found.' });
-    
+    if (!result.rows.length || !canViewReport(result.rows[0], req.user)) {
+      return res.status(404).json({ error: 'Report not found.' });
+    }
+
     const historyResult = await db.query(
       `SELECT id, old_status, new_status, remark, changed_by_role, changed_at
        FROM report_status_history WHERE report_id = $1 ORDER BY changed_at ASC`,
@@ -286,9 +387,9 @@ router.get('/:id', async (req, res) => {
     );
 
     const report = {
-      ...result.rows[0],
+      ...toVisibleReport(result.rows[0], req.user),
       status: normalizeStatus(result.rows[0].status),
-      status_history: historyResult.rows,
+      status_history: historyResult.rows.map(h => toVisibleHistory(h, result.rows[0], req.user)),
     };
     res.json({ report });
   } catch (err) {
@@ -298,8 +399,13 @@ router.get('/:id', async (req, res) => {
 });
 
 // ── GET /api/reports/:id/history ──────────────────────────────────────────────
-router.get('/:id/history', async (req, res) => {
+router.get('/:id/history', optionalAuth, async (req, res) => {
   try {
+    const report = await findReportForAccess(req.params.id);
+    if (!report || !canViewReport(report, req.user)) {
+      return res.status(404).json({ error: 'Report not found.' });
+    }
+
     if (db.isInMemory) {
       const history = (db.store.report_status_history || [])
         .filter(h => h.report_id == req.params.id)
@@ -310,9 +416,10 @@ router.get('/:id/history', async (req, res) => {
           old_status: h.old_status,
           new_status: h.new_status,
           remark: h.remark || null,
-          changed_by_role: h.changed_by_role || 'administrator',
+          changed_by_role: h.changed_by_role || 'government',
           changed_at: h.changed_at,
-        }));
+        }))
+        .map(h => toVisibleHistory(h, report, req.user));
       return res.json({ history });
     }
 
@@ -321,7 +428,7 @@ router.get('/:id/history', async (req, res) => {
        FROM report_status_history WHERE report_id = $1 ORDER BY changed_at ASC`,
       [req.params.id]
     );
-    res.json({ history: result.rows });
+    res.json({ history: result.rows.map(h => toVisibleHistory(h, report, req.user)) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch status history.' });
@@ -337,8 +444,8 @@ router.post('/', authMiddleware, async (req, res) => {
 
   // Citizens cannot arbitrarily set priority; compute rule-based baseline
   let assignedPriority = computeDefaultPriority(category, title, description);
-  // Admins or officials can optionally specify priority
-  if (req.user && (req.user.role === 'admin' || req.user.role === 'government') && requestedPriority) {
+  // Government users can optionally specify priority
+  if (hasPermission(req.user, 'complaints.priority') && requestedPriority) {
     const reqUpper = String(requestedPriority).toUpperCase();
     if (VALID_PRIORITIES.includes(reqUpper)) {
       assignedPriority = reqUpper;
@@ -359,7 +466,7 @@ router.post('/', authMiddleware, async (req, res) => {
         created_at: createdAt, updated_at: createdAt,
       };
       db.store.reports.push(report);
-      
+
       // Initialize status history
       if (!db.store.report_status_history) db.store.report_status_history = [];
       db.store.report_status_history.push({
@@ -403,7 +510,7 @@ router.post('/', authMiddleware, async (req, res) => {
 });
 
 // ── PATCH /api/reports/:id/priority ──────────────────────────────────────────
-router.patch('/:id/priority', authMiddleware, requireRole(['admin', 'government']), async (req, res) => {
+router.patch('/:id/priority', authMiddleware, requirePermission('complaints.priority'), async (req, res) => {
   const { priority, remark } = req.body;
   if (!priority) {
     return res.status(400).json({ error: 'Priority is required.' });
@@ -486,7 +593,7 @@ router.patch('/:id/priority', authMiddleware, requireRole(['admin', 'government'
 });
 
 // ── PATCH /api/reports/:id/status ─────────────────────────────────────────────
-router.patch('/:id/status', authMiddleware, requireRole(['admin', 'government']), async (req, res) => {
+router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
   const { status, remark, assigned_to, after_photo_url } = req.body;
   if (!status) {
     return res.status(400).json({ error: 'Status is required.' });
@@ -564,14 +671,14 @@ router.patch('/:id/status', authMiddleware, requireRole(['admin', 'government'])
     }
 
     const updateRes = await db.query(
-      `UPDATE reports SET 
-         status = $1,
+      `UPDATE reports SET
+         status = $1::text,
          assigned_to = COALESCE($2, assigned_to),
          after_photo_url = COALESCE($3, after_photo_url),
-         resolved_at = CASE WHEN $1 = 'RESOLVED' THEN NOW() ELSE resolved_at END,
-         resolved_by = CASE WHEN $1 = 'RESOLVED' THEN $4 ELSE resolved_by END,
+         resolved_at = CASE WHEN $1::text = 'RESOLVED' THEN NOW() ELSE resolved_at END,
+         resolved_by = CASE WHEN $1::text = 'RESOLVED' THEN $4 ELSE resolved_by END,
          updated_at = NOW()
-       WHERE id = $5 
+       WHERE id = $5
        RETURNING id, status, assigned_to, after_photo_url, resolved_at`,
       [targetStatus, assigned_to || null, after_photo_url || null, req.user.id, req.params.id]
     );
@@ -597,7 +704,7 @@ router.patch('/:id/status', authMiddleware, requireRole(['admin', 'government'])
 });
 
 // ── PATCH /api/reports/:id/resolve ────────────────────────────────────────────
-router.patch('/:id/resolve', authMiddleware, requireRole(['government', 'admin']), async (req, res) => {
+router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
   const { after_photo_url, remark } = req.body;
   if (!after_photo_url) return res.status(400).json({ error: 'after_photo_url is required.' });
   try {
@@ -605,6 +712,9 @@ router.patch('/:id/resolve', authMiddleware, requireRole(['government', 'admin']
       const report = db.store.reports.find(r => r.id == req.params.id);
       if (!report) return res.status(404).json({ error: 'Report not found.' });
       const currentStatus = normalizeStatus(report.status);
+      if (!(VALID_TRANSITIONS[currentStatus] || []).includes('RESOLVED')) {
+        return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to RESOLVED.` });
+      }
       report.status = 'RESOLVED';
       report.after_photo_url = after_photo_url;
       report.resolved_by = req.user.id;
@@ -630,6 +740,9 @@ router.patch('/:id/resolve', authMiddleware, requireRole(['government', 'admin']
     const currentRes = await db.query('SELECT status FROM reports WHERE id = $1', [req.params.id]);
     if (!currentRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
     const currentStatus = normalizeStatus(currentRes.rows[0].status);
+    if (!(VALID_TRANSITIONS[currentStatus] || []).includes('RESOLVED')) {
+      return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to RESOLVED.` });
+    }
 
     const result = await db.query(
       `UPDATE reports SET status = 'RESOLVED', after_photo_url = $1, resolved_by = $2, resolved_at = NOW(), updated_at = NOW()
@@ -654,14 +767,21 @@ router.patch('/:id/resolve', authMiddleware, requireRole(['government', 'admin']
 });
 
 // ── GET /api/reports/:id/comments ─────────────────────────────────────────────
-router.get('/:id/comments', async (req, res) => {
+router.get('/:id/comments', optionalAuth, async (req, res) => {
   try {
+    const report = await findReportForAccess(req.params.id);
+    if (!report || !canViewReport(report, req.user)) {
+      return res.status(404).json({ error: 'Report not found.' });
+    }
+
     if (db.isInMemory) {
-      const comments = db.store.report_comments.filter(c => c.report_id == req.params.id);
+      const comments = db.store.report_comments
+        .filter(c => c.report_id == req.params.id)
+        .map(({ user_id, ...comment }) => comment);
       return res.json({ comments });
     }
     const result = await db.query(
-      `SELECT c.*, u.full_name AS author_name FROM report_comments c
+      `SELECT c.id, c.report_id, c.body, c.created_at, u.full_name AS author_name FROM report_comments c
        LEFT JOIN users u ON c.user_id = u.id WHERE c.report_id = $1 ORDER BY c.created_at ASC`,
       [req.params.id]
     );
@@ -676,6 +796,11 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
   const { body } = req.body;
   if (!body) return res.status(400).json({ error: 'body is required.' });
   try {
+    const report = await findReportForAccess(req.params.id);
+    if (!report || !canViewReport(report, req.user)) {
+      return res.status(404).json({ error: 'Report not found.' });
+    }
+
     if (db.isInMemory) {
       const id = ++db.store.nextId;
       const user = db.store.users.find(u => u.id === req.user.id);
@@ -741,12 +866,18 @@ router.post('/:id/support', authMiddleware, async (req, res) => {
       }
 
       db.store.report_likes.push({ report_id: reportId, user_id: req.user.id });
-      // Recalculate upvotes from likes array
-      report.upvotes = db.store.report_likes.filter(l => l.report_id == reportId).length;
-      return res.status(201).json({ support_count: report.upvotes, user_supported: true });
+      if (typeof report.upvotes === 'number') {
+        report.upvotes = report.upvotes + 1;
+      }
+      const supportCount = db.store.report_likes.filter(l => l.report_id == reportId).length;
+      return res.status(201).json({ support_count: supportCount, user_supported: true });
     }
 
     // PostgreSQL
+    if (!isValidUuid(reportId)) {
+      return res.status(400).json({ error: 'Invalid report id.' });
+    }
+
     const reportRes = await db.query('SELECT id, status FROM reports WHERE id = $1', [reportId]);
     if (!reportRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
 
@@ -793,13 +924,17 @@ router.delete('/:id/support', authMiddleware, async (req, res) => {
       }
 
       db.store.report_likes.splice(likeIndex, 1);
-      // Recalculate upvotes from likes array
-      report.upvotes = db.store.report_likes.filter(l => l.report_id == reportId).length;
-      return res.json({ support_count: report.upvotes, user_supported: false });
+      if (typeof report.upvotes === 'number') {
+        report.upvotes = Math.max(0, report.upvotes - 1);
+      }
+      const supportCount = db.store.report_likes.filter(l => l.report_id == reportId).length;
+      return res.json({ support_count: supportCount, user_supported: false });
     }
-
     // PostgreSQL
-    const reportRes = await db.query('SELECT id FROM reports WHERE id = $1', [reportId]);
+    if (!isValidUuid(reportId)) {
+      return res.status(400).json({ error: 'Invalid report id.' });
+    }
+    const reportRes = await db.query('SELECT id, status FROM reports WHERE id = $1', [reportId]);
     if (!reportRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
 
     const likeRes = await db.query(
@@ -822,7 +957,7 @@ router.delete('/:id/support', authMiddleware, async (req, res) => {
 });
 
 // ── GET /api/reports/:id/support ────────────────────────────────────────────────
-// Get support count and whether current user has supported
+    // Get support count and whether current user has supported
 router.get('/:id/support', authMiddleware, async (req, res) => {
   const reportId = req.params.id;
 
@@ -835,13 +970,20 @@ router.get('/:id/support', authMiddleware, async (req, res) => {
         l => l.report_id == reportId && l.user_id === req.user.id
       ) || false;
 
-      // Calculate support count from likes array
-      const supportCount = db.store.report_likes?.filter(l => l.report_id == reportId).length || 0;
+      let supportCount = 0;
+      if (db.store.report_likes) {
+        supportCount = db.store.report_likes.filter(l => l.report_id == reportId).length;
+      } else if (typeof report.upvotes === 'number') {
+        supportCount = report.upvotes;
+      }
       return res.json({ support_count: supportCount, user_supported: supported });
     }
 
     // PostgreSQL
-    const reportRes = await db.query('SELECT id FROM reports WHERE id = $1', [reportId]);
+    if (!isValidUuid(reportId)) {
+      return res.status(400).json({ error: 'Invalid report id.' });
+    }
+    const reportRes = await db.query('SELECT id, status FROM reports WHERE id = $1', [reportId]);
     if (!reportRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
 
     const [countRes, likeRes] = await Promise.all([

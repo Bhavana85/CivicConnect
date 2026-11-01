@@ -181,8 +181,8 @@ Edit `backend/.env` with your credentials:
 ```env
 PORT=5000
 NODE_ENV=development
-DATABASE_URL=postgresql://civicconnect:civicconnect_pass@localhost:5432/civicconnect
-JWT_SECRET=your_jwt_secret_here
+DATABASE_URL=postgresql://civicconnect:<password>@localhost:5432/civicconnect
+JWT_SECRET=<random value, see backend/.env.example>
 JWT_EXPIRES_IN=7d
 FRONTEND_URL=http://localhost:3000
 ```

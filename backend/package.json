@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/adminSupportAccess.test.js test/supportFlow.test.js",
+    "test": "node --test test/adminSupportAccess.test.js test/supportFlow.test.js test/analytics.test.js test/authValidation.test.js test/authSecurity.test.js test/proxyRateLimit.test.js test/securityConfig.test.js",
+    "migrate": "node scripts/migrate.js",
+    "set-password": "node scripts/set-password.js",
     "dev": "node src/index.js",
     "start": "node src/index.js"
   },

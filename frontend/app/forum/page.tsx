@@ -35,8 +35,8 @@ export default function ForumPage() {
   const [showCommunityGate, setShowCommunityGate] = useState(false);
   const [communityInput, setCommunityInput] = useState('');
 
-  const fetchData = useCallback(async (overrideWard?: number | 'all') => {
-    setIsLoading(true);
+  const fetchData = useCallback(async (overrideWard?: number | 'all', silent = false) => {
+    if (!silent) setIsLoading(true);
     const wardToFetch = overrideWard !== undefined ? overrideWard : selectedWard;
     try {
       const res = await getReports();
@@ -75,6 +75,11 @@ export default function ForumPage() {
       fetchData(ward);
     } else {
       fetchData('all');
+    }
+
+    if (role === 'government') {
+      const refreshInterval = window.setInterval(() => fetchData('all', true), 15000);
+      return () => window.clearInterval(refreshInterval);
     }
   }, [fetchData]);
 
@@ -184,7 +189,7 @@ export default function ForumPage() {
   const tabs = [
     { key: 'issues' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MapPin size={16} /> Reported Issues</span>, count: issues.length },
     { key: 'discussions' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MessageSquare size={16} /> Discussions</span>, count: forumPosts.length },
-  ];
+  ].filter(tab => userRole !== 'government' || tab.key === 'issues');
 
   return (
     <>
@@ -295,15 +300,19 @@ export default function ForumPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingBottom: 28 }}>
           <div>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {userRole === 'citizen' && userWard 
-                ? <><Building2 size={28} /> Ward {userWard} Community</> 
-                : <><Building2 size={28} /> Civic Hub</>}
+              {userRole === 'government'
+                ? <><Building2 size={28} /> Reported Issues</>
+                : userRole === 'citizen' && userWard
+                  ? <><Building2 size={28} /> Ward {userWard} Community</>
+                  : <><Building2 size={28} /> Civic Hub</>}
             </h1>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <p className="page-subtitle" style={{ margin: 0 }}>
-                {userRole === 'citizen' && userWard
-                  ? `Discuss local issues and connect with your immediate neighbors in Ward ${userWard}.`
-                  : t('forum.subtitle', 'View community reports, upvote issues, and join ward discussions')}
+                {userRole === 'government'
+                  ? 'Review new citizen complaints and track status updates across all communities.'
+                  : userRole === 'citizen' && userWard
+                    ? `Discuss local issues and connect with your immediate neighbors in Ward ${userWard}.`
+                    : t('forum.subtitle', 'View community reports, upvote issues, and join ward discussions')}
               </p>
               {userRole === 'citizen' && userWard && (
                 <button 

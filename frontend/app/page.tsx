@@ -10,6 +10,7 @@ import AdminAnalyticsCharts from '@/components/AdminAnalyticsCharts';
 import {
   getUsers,
   deleteUser,
+  getCurrentUser,
   getReports,
   verifyReport,
   updateReportStatus,
@@ -93,11 +94,17 @@ export default function Home() {
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
   useEffect(() => {
-    const token = localStorage.getItem('cc_token');
-    setIsLoggedIn(!!token);
+    setIsLoggedIn(!!localStorage.getItem('cc_user_id'));
     setUserName(localStorage.getItem('cc_user_name') || '');
     setUserRole(localStorage.getItem('cc_user_role') || '');
     setIsMounted(true);
+    getCurrentUser()
+      .then(user => {
+        setIsLoggedIn(!!user);
+        setUserName(user?.full_name || '');
+        setUserRole(user?.role || '');
+      })
+      .catch(() => {});
   }, []);
 
   // GSAP ScrollTrigger parallax

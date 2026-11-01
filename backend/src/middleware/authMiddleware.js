@@ -1,18 +1,54 @@
-const jwt = require('jsonwebtoken');
+const userStore = require('../models/userStore');
+const otpDelivery = require('../services/otpDelivery');
+const { readSessionCookie, verifySession, clearSessionCookie } = require('../services/session');
+const { hasPermission } = require('./permissions');
 
-function authMiddleware(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+/**
+ * Resolves a session token to the current user. The role and account status
+ * come from the database, never from the token.
+ */
+async function resolveSession(token) {
+  let claims;
+  try {
+    claims = verifySession(token);
+  } catch {
+    return null;
+  }
+  const user = await userStore.findById(claims.uid);
+  if (!user || !user.is_active || user.token_version !== claims.tv) return null;
+  return user;
+}
+
+async function authMiddleware(req, res, next) {
+  const token = readSessionCookie(req);
+  if (!token) {
     return res.status(401).json({ error: 'No token provided' });
   }
-  const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const user = await resolveSession(token);
+    if (!user) {
+      clearSessionCookie(res);
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+    console.error('Session lookup failed:', err.message);
+    return res.status(503).json({ error: 'Service temporarily unavailable.' });
   }
+}
+
+/** Attaches the user when a valid session exists. Everyone else stays anonymous. */
+async function optionalAuth(req, res, next) {
+  const token = readSessionCookie(req);
+  if (token) {
+    try {
+      req.user = (await resolveSession(token)) || undefined;
+    } catch (err) {
+      console.error('Session lookup failed:', err.message);
+    }
+  }
+  next();
 }
 
 function requireVerified(req, res, next) {
@@ -24,20 +60,36 @@ function requireVerified(req, res, next) {
   next();
 }
 
-function requireAdmin(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required' });
-  }
-  next();
+/** Residency verification only becomes mandatory once real OTP delivery exists. */
+function requireVerifiedWhenOtpEnabled(req, res, next) {
+  if (!otpDelivery.isConfigured()) return next();
+  return requireVerified(req, res, next);
 }
 
-function requireRole(roles) {
+function requirePermission(permission) {
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: `Access required for roles: ${roles.join(', ')}` });
+    if (!hasPermission(req.user, permission)) {
+      return res.status(403).json({ error: 'You do not have permission to perform this action.' });
     }
     next();
   };
 }
 
-module.exports = { authMiddleware, requireVerified, requireAdmin, requireRole };
+function requireRole(roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'You do not have permission to perform this action.' });
+    }
+    next();
+  };
+}
+
+module.exports = {
+  authMiddleware,
+  optionalAuth,
+  resolveSession,
+  requireVerified,
+  requireVerifiedWhenOtpEnabled,
+  requirePermission,
+  requireRole,
+};
