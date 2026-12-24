@@ -2,6 +2,14 @@ const express = require('express');
 const db = require('../models/db');
 const { authMiddleware, optionalAuth, requirePermission } = require('../middleware/authMiddleware');
 const { hasPermission } = require('../middleware/permissions');
+const {
+  PROVISIONAL_NOTE,
+  CATEGORY_DEPARTMENTS,
+  DEPARTMENTS,
+  suggestDepartment,
+  isValidDepartment,
+} = require('../config/departments');
+const { validateImage } = require('../services/imageValidation');
 
 const router = express.Router();
 
@@ -51,6 +59,25 @@ function toVisibleHistory(entry, report, user) {
   return { ...publicEntry, remark: entry.remark || null, changed_by_role };
 }
 
+// Uploaded images can be megabytes of text, so lists say that a photo exists and
+// leave the image itself to the detail route.
+const LIST_IMAGE_COLUMNS = `
+  CASE WHEN photo_url LIKE 'data:%' THEN NULL ELSE photo_url END AS photo_url,
+  CASE WHEN after_photo_url LIKE 'data:%' THEN NULL ELSE after_photo_url END AS after_photo_url,
+  photo_url IS NOT NULL AS has_photo,
+  after_photo_url IS NOT NULL AS has_after_photo`;
+
+function withoutInlineImages(report) {
+  const inline = (value) => (String(value || '').startsWith('data:') ? null : value);
+  return {
+    ...report,
+    photo_url: inline(report.photo_url),
+    after_photo_url: inline(report.after_photo_url),
+    has_photo: Boolean(report.photo_url),
+    has_after_photo: Boolean(report.after_photo_url),
+  };
+}
+
 async function findReportForAccess(id) {
   if (db.isInMemory) {
     return db.store.reports.find(r => r.id == id) || null;
@@ -92,7 +119,7 @@ router.get('/', optionalAuth, async (req, res) => {
       }
 
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => toVisibleReport(r, req.user));
+      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => withoutInlineImages(toVisibleReport(r, req.user)));
       return res.json({ reports: pageOfReports, total: reports.length, page: parseInt(page), limit: parseInt(limit) });
     }
 
@@ -126,7 +153,8 @@ router.get('/', optionalAuth, async (req, res) => {
       : `created_at DESC`;
 
     const result = await db.query(
-      `SELECT id, category, title, description, address_text, status, priority, upvotes, ward_number, assigned_to, photo_url,
+      `SELECT id, category, title, description, address_text, status, priority, upvotes, ward_number, assigned_to, department,
+         ${LIST_IMAGE_COLUMNS},
          ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, created_at, updated_at
        FROM reports ${where} ORDER BY ${orderBy} LIMIT $${i++} OFFSET $${i}`,
       [...values, parseInt(limit), offset]
@@ -343,21 +371,55 @@ router.get('/mine', authMiddleware, async (req, res) => {
     if (db.isInMemory) {
       const reports = db.store.reports
         .filter(r => isOwner(r, req.user))
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .map((report) => ({
+          ...withoutInlineImages(report),
+          status_history: (db.store.report_status_history || [])
+            .filter((entry) => String(entry.report_id) === String(report.id))
+            .sort((a, b) => new Date(a.changed_at) - new Date(b.changed_at))
+            .map((entry) => toVisibleHistory(entry, report, req.user)),
+        }));
       return res.json({ reports });
     }
     const result = await db.query(
       `SELECT id, user_id, category, title, description, address_text, status, priority, upvotes, ward_number,
-         assigned_to, department, photo_url, after_photo_url, resolved_at,
-         ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, created_at, updated_at
-       FROM reports WHERE user_id = $1 ORDER BY created_at DESC`,
+         assigned_to, department, ${LIST_IMAGE_COLUMNS}, resolved_at, resolution_description,
+         ST_Y(r.location::geometry) AS lat, ST_X(r.location::geometry) AS lng, r.created_at, r.updated_at,
+         COALESCE(history.status_history, '[]'::json) AS status_history
+       FROM reports r
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object(
+           'id', h.id, 'report_id', h.report_id, 'old_status', h.old_status,
+           'new_status', h.new_status, 'remark', h.remark, 'changed_by', h.changed_by,
+           'changed_by_name', h.changed_by_name, 'changed_by_role', h.changed_by_role,
+           'changed_at', h.changed_at
+         ) ORDER BY h.changed_at ASC) AS status_history
+         FROM report_status_history h WHERE h.report_id = r.id
+       ) history ON TRUE
+       WHERE r.user_id = $1 ORDER BY r.created_at DESC`,
       [req.user.id]
     );
-    res.json({ reports: result.rows });
+    res.json({
+      reports: result.rows.map((report) => ({
+        ...report,
+        status_history: report.status_history.map((entry) => toVisibleHistory(entry, report, req.user)),
+      })),
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch your complaints.' });
   }
+});
+
+// ── GET /api/reports/departments ──────────────────────────────────────────────
+// The provisional department list, for Government assignment screens.
+router.get('/departments', authMiddleware, requirePermission('complaints.assign'), (req, res) => {
+  res.json({
+    departments: DEPARTMENTS,
+    category_departments: CATEGORY_DEPARTMENTS,
+    provisional: true,
+    note: PROVISIONAL_NOTE,
+  });
 });
 
 // ── GET /api/reports/:id ──────────────────────────────────────────────────────
@@ -381,7 +443,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     }
 
     const historyResult = await db.query(
-      `SELECT id, old_status, new_status, remark, changed_by_role, changed_at
+      `SELECT id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at
        FROM report_status_history WHERE report_id = $1 ORDER BY changed_at ASC`,
       [req.params.id]
     );
@@ -416,6 +478,8 @@ router.get('/:id/history', optionalAuth, async (req, res) => {
           old_status: h.old_status,
           new_status: h.new_status,
           remark: h.remark || null,
+          changed_by: h.changed_by,
+          changed_by_name: h.changed_by_name,
           changed_by_role: h.changed_by_role || 'government',
           changed_at: h.changed_at,
         }))
@@ -424,7 +488,7 @@ router.get('/:id/history', optionalAuth, async (req, res) => {
     }
 
     const result = await db.query(
-      `SELECT id, report_id, old_status, new_status, remark, changed_by_role, changed_at
+      `SELECT id, report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at
        FROM report_status_history WHERE report_id = $1 ORDER BY changed_at ASC`,
       [req.params.id]
     );
@@ -437,10 +501,23 @@ router.get('/:id/history', optionalAuth, async (req, res) => {
 
 // ── POST /api/reports ─────────────────────────────────────────────────────────
 router.post('/', authMiddleware, async (req, res) => {
-  const { category, title, description, lat, lng, address_text, ward_number, priority: requestedPriority } = req.body;
-  if (!category || !title || !lat || !lng) {
+  const { category, title, description, lat, lng, address_text, ward_number, photo_url, priority: requestedPriority } = req.body;
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  if (
+    !category ||
+    !title ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
     return res.status(400).json({ error: 'category, title, lat, and lng are required.' });
   }
+  const photo = validateImage(photo_url, 'Photo');
+  if (photo.error) return res.status(400).json({ error: photo.error });
 
   // Citizens cannot arbitrarily set priority; compute rule-based baseline
   let assignedPriority = computeDefaultPriority(category, title, description);
@@ -452,6 +529,9 @@ router.post('/', authMiddleware, async (req, res) => {
     }
   }
 
+  // The department always comes from the category; callers cannot choose it here.
+  const department = suggestDepartment(category);
+
   try {
     if (db.isInMemory) {
       const id = ++db.store.nextId;
@@ -461,7 +541,7 @@ router.post('/', authMiddleware, async (req, res) => {
         id, user_id: req.user.id, category, title, description: description || '',
         lat: parseFloat(lat), lng: parseFloat(lng),
         address_text: address_text || '', ward_number: ward_number || null,
-        status: 'SUBMITTED', priority: assignedPriority, upvotes: 0, photo_url: null, after_photo_url: null,
+        status: 'SUBMITTED', priority: assignedPriority, department, upvotes: 0, photo_url: photo.value, after_photo_url: null,
         reporter_name: user?.full_name || 'Citizen',
         created_at: createdAt, updated_at: createdAt,
       };
@@ -481,26 +561,24 @@ router.post('/', authMiddleware, async (req, res) => {
         changed_at: createdAt,
       });
 
-      return res.status(201).json({ report: { id, category, title, status: 'SUBMITTED', priority: assignedPriority, created_at: report.created_at } });
+      return res.status(201).json({ report: { id, category, title, status: 'SUBMITTED', priority: assignedPriority, department, has_photo: Boolean(photo.value), created_at: report.created_at } });
     }
 
-    const result = await db.query(
-      `INSERT INTO reports (user_id, category, title, description, location, address_text, ward_number, status, priority)
-       VALUES ($1, $2, $3, $4, ST_GeogFromText('SRID=4326;POINT(' || $6 || ' ' || $5 || ')'), $7, $8, 'SUBMITTED', $9)
-       RETURNING id, category, title, status, priority, created_at`,
-      [req.user.id, category, title, description, parseFloat(lat), parseFloat(lng), address_text, ward_number || null, assignedPriority]
-    );
-    const report = result.rows[0];
-
-    // Find reporter name for audit history
-    const userResult = await db.query('SELECT full_name FROM users WHERE id = $1', [req.user.id]);
-    const reporterName = userResult.rows[0]?.full_name || 'Citizen';
-
-    await db.query(
-      `INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
-       VALUES ($1, NULL, 'SUBMITTED', 'Complaint submitted by citizen', $2, $3, 'citizen', NOW())`,
-      [report.id, req.user.id, reporterName]
-    );
+    const report = await db.transaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO reports (user_id, category, title, description, location, address_text, ward_number, status, priority, department, photo_url)
+         VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($6, $5), 4326)::geography, $7, $8, 'SUBMITTED', $9, $10, $11)
+         RETURNING id, category, title, status, priority, department, photo_url IS NOT NULL AS has_photo, created_at`,
+        [req.user.id, category, title, description, latitude, longitude, address_text, ward_number || null, assignedPriority, department, photo.value]
+      );
+      const created = result.rows[0];
+      await client.query(
+        `INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
+         VALUES ($1, NULL, 'SUBMITTED', 'Complaint submitted by citizen', $2, $3, 'citizen', NOW())`,
+        [created.id, req.user.id, req.user.full_name || 'Citizen']
+      );
+      return created;
+    });
 
     res.status(201).json({ report });
   } catch (err) {
@@ -508,6 +586,42 @@ router.post('/', authMiddleware, async (req, res) => {
     res.status(500).json({ error: 'Failed to create report.' });
   }
 });
+
+// ── Free text sent with a change ─────────────────────────────────────────────
+const MAX_TEXT_LENGTH = 2000;
+
+function readText(value, label) {
+  if (typeof value !== 'string') return { error: `${label} must be text.` };
+  const text = value.trim();
+  if (text.includes('\u0000')) return { error: `${label} contains invalid characters.` };
+  if (text.length > MAX_TEXT_LENGTH) return { error: `${label} must be ${MAX_TEXT_LENGTH} characters or fewer.` };
+  return { text };
+}
+
+function readRemark(value) {
+  if (value === undefined || value === null) return { text: null };
+  const { text, error } = readText(value, 'Remark');
+  return error ? { error } : { text: text || null };
+}
+
+// A description is required to resolve a complaint and refused anywhere else, so
+// one sent with another status is never quietly dropped.
+function readResolution(targetStatus, value) {
+  const supplied = value !== undefined && value !== null;
+  if (targetStatus !== 'RESOLVED') {
+    return supplied ? { error: 'A resolution description can only be sent when resolving a complaint.' } : { text: null };
+  }
+  const required = { error: 'A resolution description is required to resolve a complaint.' };
+  if (!supplied) return required;
+  const { text, error } = readText(value, 'Resolution description');
+  if (error) return { error };
+  return text ? { text } : required;
+}
+
+function historyRemark(remark, resolution) {
+  if (!resolution) return remark;
+  return `Resolution: ${resolution}${remark ? ` | Remark: ${remark}` : ''}`;
+}
 
 // ── PATCH /api/reports/:id/priority ──────────────────────────────────────────
 router.patch('/:id/priority', authMiddleware, requirePermission('complaints.priority'), async (req, res) => {
@@ -592,9 +706,141 @@ router.patch('/:id/priority', authMiddleware, requirePermission('complaints.prio
   }
 });
 
+// ── PATCH /api/reports/:id/department ─────────────────────────────────────────
+// Changes who handles a complaint. The workflow status is not touched.
+router.patch('/:id/department', authMiddleware, requirePermission('complaints.assign'), async (req, res) => {
+  const { department, remark } = req.body || {};
+  if (!department) {
+    return res.status(400).json({ error: 'Department is required.' });
+  }
+  if (!isValidDepartment(department)) {
+    return res.status(400).json({ error: `Invalid department. Department must be one of: ${DEPARTMENTS.join(', ')}` });
+  }
+  const note = readRemark(remark);
+  if (note.error) return res.status(400).json({ error: note.error });
+  const reason = note.text;
+
+  try {
+    // 1. In-memory mode
+    if (db.isInMemory) {
+      const report = db.store.reports.find(r => r.id == req.params.id);
+      if (!report) return res.status(404).json({ error: 'Report not found.' });
+
+      const summary = () => ({ id: report.id, status: report.status, department: report.department, updated_at: report.updated_at });
+      const oldDepartment = report.department || null;
+      if (oldDepartment === department) return res.json({ report: summary(), history_entry: null });
+
+      report.department = department;
+      report.updated_at = new Date().toISOString();
+
+      const user = db.store.users.find(u => u.id === req.user.id);
+      const historyEntry = {
+        id: ++db.store.nextId,
+        report_id: report.id,
+        old_status: normalizeStatus(report.status),
+        new_status: normalizeStatus(report.status),
+        remark: `Department changed from ${oldDepartment || 'Not set'} to ${department}${reason ? ': ' + reason : ''}`,
+        changed_by: req.user.id,
+        changed_by_name: user?.full_name || 'Official',
+        changed_by_role: req.user.role,
+        changed_at: new Date().toISOString(),
+      };
+      if (!db.store.report_status_history) db.store.report_status_history = [];
+      db.store.report_status_history.push(historyEntry);
+
+      return res.json({ report: summary(), history_entry: historyEntry });
+    }
+
+    // 2. PostgreSQL mode
+    // One statement, so the change and its history entry succeed or fail together.
+    // The row lock gives concurrent changes the correct old value, and clock_timestamp()
+    // is read after that lock, so history keeps their real order.
+    const result = await db.query(
+      `WITH current_report AS (
+         SELECT id, status, department, updated_at FROM reports WHERE id = $1 FOR UPDATE
+       ),
+       updated AS (
+         UPDATE reports r SET department = $2::varchar, updated_at = NOW()
+         FROM current_report c
+         WHERE r.id = c.id AND c.department IS DISTINCT FROM $2::varchar
+         RETURNING r.id, r.department, r.updated_at
+       ),
+       entry AS (
+         INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
+         SELECT c.id, COALESCE(c.status, 'SUBMITTED'), COALESCE(c.status, 'SUBMITTED'),
+           'Department changed from ' || COALESCE(NULLIF(TRIM(c.department), ''), 'Not set') || ' to ' || $2::varchar || COALESCE(': ' || $3::text, ''),
+           $4::uuid, COALESCE((SELECT full_name FROM users WHERE id = $4::uuid), 'Official'), $5::varchar, clock_timestamp()
+         FROM current_report c JOIN updated u ON u.id = c.id
+         RETURNING id, report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at
+       )
+       SELECT c.id, c.status, COALESCE(u.department, c.department) AS department,
+         COALESCE(u.updated_at, c.updated_at) AS updated_at, to_jsonb(e) AS history_entry
+       FROM current_report c
+       LEFT JOIN updated u ON u.id = c.id
+       LEFT JOIN entry e ON e.report_id = c.id`,
+      [req.params.id, department, reason, req.user.id, req.user.role]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Report not found.' });
+
+    const { history_entry, ...report } = result.rows[0];
+    res.json({ report, history_entry });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to update department.' });
+  }
+});
+
+// Changes a complaint's status and writes its history entry in one transaction.
+// The row lock makes simultaneous requests take turns, so each is checked against
+// the status the previous one left. clock_timestamp() is read after that lock, so
+// history keeps the real order. Refusals are returned, and commit nothing.
+function applyStatusChange(reportId, targetStatus, user, { remark, resolution, assignedTo, afterPhotoUrl }) {
+  return db.transaction(async (client) => {
+    const currentRes = await client.query('SELECT status FROM reports WHERE id = $1 FOR UPDATE', [reportId]);
+    if (!currentRes.rows.length) return { httpStatus: 404, error: 'Report not found.' };
+
+    const currentStatus = normalizeStatus(currentRes.rows[0].status);
+    const allowedTransitions = VALID_TRANSITIONS[currentStatus] || [];
+    if (!allowedTransitions.includes(targetStatus)) {
+      return {
+        httpStatus: 400,
+        error: `Invalid status transition from ${currentStatus} to ${targetStatus}. Allowed transitions: ${allowedTransitions.join(', ') || 'None'}`,
+      };
+    }
+
+    const updateRes = await client.query(
+      `UPDATE reports SET
+         status = $1::text,
+         assigned_to = COALESCE($2, assigned_to),
+         after_photo_url = COALESCE($3, after_photo_url),
+         resolved_at = CASE WHEN $1::text = 'RESOLVED' THEN NOW() ELSE resolved_at END,
+         resolved_by = CASE WHEN $1::text = 'RESOLVED' THEN $4 ELSE resolved_by END,
+         resolution_description = CASE WHEN $1::text = 'RESOLVED' THEN $5::text ELSE resolution_description END,
+         updated_at = NOW()
+       WHERE id = $6
+       RETURNING id, status, assigned_to, department, after_photo_url, resolved_by, resolved_at, resolution_description`,
+      [targetStatus, assignedTo || null, afterPhotoUrl || null, user.id, resolution, reportId]
+    );
+
+    const historyRes = await client.query(
+      `INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
+       RETURNING id, report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at`,
+      [reportId, currentStatus, targetStatus, historyRemark(remark, resolution), user.id, user.full_name, user.role]
+    );
+
+    return { report: updateRes.rows[0], history_entry: historyRes.rows[0] };
+  });
+}
+
+function sendStatusChange(res, outcome) {
+  if (outcome.error) return res.status(outcome.httpStatus).json({ error: outcome.error });
+  res.json(outcome);
+}
+
 // ── PATCH /api/reports/:id/status ─────────────────────────────────────────────
 router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
-  const { status, remark, assigned_to, after_photo_url } = req.body;
+  const { status, remark, assigned_to, after_photo_url, resolution_description } = req.body || {};
   if (!status) {
     return res.status(400).json({ error: 'Status is required.' });
   }
@@ -604,6 +850,13 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
       error: `Invalid status '${status}'. Status must be one of: ${VALID_WORKFLOW_STATUSES.join(', ')}`,
     });
   }
+  const note = readRemark(remark);
+  if (note.error) return res.status(400).json({ error: note.error });
+  const resolution = readResolution(targetStatus, resolution_description);
+  if (resolution.error) return res.status(400).json({ error: resolution.error });
+  const afterPhoto = validateImage(after_photo_url, 'Resolution photo');
+  if (afterPhoto.error) return res.status(400).json({ error: afterPhoto.error });
+  const auditRemark = historyRemark(note.text, resolution.text);
 
   try {
     // 1. In-memory mode
@@ -621,8 +874,12 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
 
       report.status = targetStatus;
       if (assigned_to !== undefined) report.assigned_to = assigned_to;
-      if (after_photo_url !== undefined) report.after_photo_url = after_photo_url;
-      if (targetStatus === 'RESOLVED') report.resolved_at = new Date().toISOString();
+      if (afterPhoto.value) report.after_photo_url = afterPhoto.value;
+      if (targetStatus === 'RESOLVED') {
+        report.resolved_at = new Date().toISOString();
+        report.resolved_by = req.user.id;
+        report.resolution_description = resolution.text;
+      }
       report.updated_at = new Date().toISOString();
 
       const user = db.store.users.find(u => u.id === req.user.id);
@@ -631,7 +888,7 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
         report_id: report.id,
         old_status: currentStatus,
         new_status: targetStatus,
-        remark: remark || null,
+        remark: auditRemark,
         changed_by: req.user.id,
         changed_by_name: user?.full_name || 'Official',
         changed_by_role: req.user.role,
@@ -647,11 +904,12 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
           assigned_to: report.assigned_to,
           after_photo_url: report.after_photo_url,
           resolved_at: report.resolved_at,
+          resolution_description: report.resolution_description,
         },
         history_entry: {
           old_status: currentStatus,
           new_status: targetStatus,
-          remark: remark || null,
+          remark: auditRemark,
           changed_by_role: req.user.role,
           changed_at: historyEntry.changed_at,
         },
@@ -659,44 +917,13 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
     }
 
     // 2. PostgreSQL mode
-    const currentRes = await db.query('SELECT status, assigned_to FROM reports WHERE id = $1', [req.params.id]);
-    if (!currentRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
-
-    const currentStatus = normalizeStatus(currentRes.rows[0].status);
-    const allowedTransitions = VALID_TRANSITIONS[currentStatus] || [];
-    if (!allowedTransitions.includes(targetStatus)) {
-      return res.status(400).json({
-        error: `Invalid status transition from ${currentStatus} to ${targetStatus}. Allowed transitions: ${allowedTransitions.join(', ') || 'None'}`,
-      });
-    }
-
-    const updateRes = await db.query(
-      `UPDATE reports SET
-         status = $1::text,
-         assigned_to = COALESCE($2, assigned_to),
-         after_photo_url = COALESCE($3, after_photo_url),
-         resolved_at = CASE WHEN $1::text = 'RESOLVED' THEN NOW() ELSE resolved_at END,
-         resolved_by = CASE WHEN $1::text = 'RESOLVED' THEN $4 ELSE resolved_by END,
-         updated_at = NOW()
-       WHERE id = $5
-       RETURNING id, status, assigned_to, after_photo_url, resolved_at`,
-      [targetStatus, assigned_to || null, after_photo_url || null, req.user.id, req.params.id]
-    );
-
-    const userRes = await db.query('SELECT full_name FROM users WHERE id = $1', [req.user.id]);
-    const changerName = userRes.rows[0]?.full_name || 'Official';
-
-    const historyRes = await db.query(
-      `INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-       RETURNING id, old_status, new_status, remark, changed_by_role, changed_at`,
-      [req.params.id, currentStatus, targetStatus, remark || null, req.user.id, changerName, req.user.role]
-    );
-
-    res.json({
-      report: updateRes.rows[0],
-      history_entry: historyRes.rows[0],
+    const outcome = await applyStatusChange(req.params.id, targetStatus, req.user, {
+      remark: note.text,
+      resolution: resolution.text,
+      assignedTo: assigned_to,
+      afterPhotoUrl: afterPhoto.value,
     });
+    sendStatusChange(res, outcome);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to update status.' });
@@ -705,8 +932,15 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
 
 // ── PATCH /api/reports/:id/resolve ────────────────────────────────────────────
 router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
-  const { after_photo_url, remark } = req.body;
+  const { after_photo_url, remark, resolution_description } = req.body || {};
   if (!after_photo_url) return res.status(400).json({ error: 'after_photo_url is required.' });
+  const afterPhoto = validateImage(after_photo_url, 'Resolution photo');
+  if (afterPhoto.error) return res.status(400).json({ error: afterPhoto.error });
+  const note = readRemark(remark);
+  if (note.error) return res.status(400).json({ error: note.error });
+  const resolution = readResolution('RESOLVED', resolution_description);
+  if (resolution.error) return res.status(400).json({ error: resolution.error });
+
   try {
     if (db.isInMemory) {
       const report = db.store.reports.find(r => r.id == req.params.id);
@@ -716,9 +950,10 @@ router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manag
         return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to RESOLVED.` });
       }
       report.status = 'RESOLVED';
-      report.after_photo_url = after_photo_url;
+      report.after_photo_url = afterPhoto.value;
       report.resolved_by = req.user.id;
       report.resolved_at = new Date().toISOString();
+      report.resolution_description = resolution.text;
       report.updated_at = new Date().toISOString();
 
       if (!db.store.report_status_history) db.store.report_status_history = [];
@@ -727,7 +962,7 @@ router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manag
         report_id: report.id,
         old_status: currentStatus,
         new_status: 'RESOLVED',
-        remark: remark || 'Issue resolved with photographic proof',
+        remark: historyRemark(note.text, resolution.text),
         changed_by: req.user.id,
         changed_by_name: 'Official',
         changed_by_role: req.user.role,
@@ -737,29 +972,12 @@ router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manag
       return res.json({ report });
     }
 
-    const currentRes = await db.query('SELECT status FROM reports WHERE id = $1', [req.params.id]);
-    if (!currentRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
-    const currentStatus = normalizeStatus(currentRes.rows[0].status);
-    if (!(VALID_TRANSITIONS[currentStatus] || []).includes('RESOLVED')) {
-      return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to RESOLVED.` });
-    }
-
-    const result = await db.query(
-      `UPDATE reports SET status = 'RESOLVED', after_photo_url = $1, resolved_by = $2, resolved_at = NOW(), updated_at = NOW()
-       WHERE id = $3 RETURNING id, status, after_photo_url, resolved_by, resolved_at`,
-      [after_photo_url, req.user.id, req.params.id]
-    );
-
-    const userRes = await db.query('SELECT full_name FROM users WHERE id = $1', [req.user.id]);
-    const changerName = userRes.rows[0]?.full_name || 'Official';
-
-    await db.query(
-      `INSERT INTO report_status_history (report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at)
-       VALUES ($1, $2, 'RESOLVED', $3, $4, $5, $6, NOW())`,
-      [req.params.id, currentStatus, remark || 'Issue resolved with photographic proof', req.user.id, changerName, req.user.role]
-    );
-
-    res.json({ report: result.rows[0] });
+    const outcome = await applyStatusChange(req.params.id, 'RESOLVED', req.user, {
+      remark: note.text,
+      resolution: resolution.text,
+      afterPhotoUrl: afterPhoto.value,
+    });
+    sendStatusChange(res, outcome);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to resolve report.' });
@@ -815,27 +1033,6 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
     res.status(201).json({ comment: result.rows[0] });
   } catch (err) {
     res.status(500).json({ error: 'Failed to add comment.' });
-  }
-});
-
-// ── POST /api/reports/:id/like ────────────────────────────────────────────────
-router.post('/:id/like', authMiddleware, async (req, res) => {
-  try {
-    if (db.isInMemory) {
-      const report = db.store.reports.find(r => r.id == req.params.id);
-      if (!report) return res.status(404).json({ error: 'Report not found.' });
-      if (report.status !== 'resolved') return res.status(400).json({ error: 'Can only like resolved reports.' });
-      report.upvotes = (report.upvotes || 0) + 1;
-      return res.json({ id: report.id, upvotes: report.upvotes });
-    }
-    const reportRes = await db.query('SELECT status FROM reports WHERE id = $1', [req.params.id]);
-    if (!reportRes.rows.length) return res.status(404).json({ error: 'Report not found.' });
-    if (reportRes.rows[0].status !== 'resolved') return res.status(400).json({ error: 'Can only like resolved reports.' });
-    await db.query('INSERT INTO report_likes (report_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.params.id, req.user.id]);
-    const result = await db.query('UPDATE reports SET upvotes = upvotes + 1 WHERE id = $1 RETURNING id, upvotes', [req.params.id]);
-    res.json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to like.' });
   }
 });
 
