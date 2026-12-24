@@ -170,7 +170,7 @@ export POSTGRES_PASSWORD='<choose-a-password>'      # PowerShell: $env:POSTGRES_
 docker-compose up -d db
 ```
 
-This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–010 (except 003, which the API does not use).
+This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–011 (except 003, which the API does not use).
 
 > **Sample data is a placeholder.** `database/seed.sql` still contains Bengaluru sample budget items, alerts and complaints. Bagalkot ward and department data has not been added yet, and no Bagalkot ward list is included in this repository.
 

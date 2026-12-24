@@ -4,6 +4,8 @@ const { authMiddleware, requireVerifiedWhenOtpEnabled } = require('../middleware
 
 const router = express.Router();
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // ── GET /api/forum?ward=73 ────────────────────────────────────────────────────
 router.get('/', async (req, res) => {
   const { ward, page = 1, limit = 20 } = req.query;
@@ -80,18 +82,46 @@ router.post('/', authMiddleware, requireVerifiedWhenOtpEnabled, async (req, res)
 });
 
 // ── POST /api/forum/:id/upvote ────────────────────────────────────────────────
+// One upvote per user per post. A second attempt by the same user is refused
+// with 409 and does not change the count.
 router.post('/:id/upvote', authMiddleware, async (req, res) => {
   try {
     if (db.isInMemory) {
-      const post = db.store.forum_posts.find(p => p.id == req.params.id);
+      const post = db.store.forum_posts.find(p => p.id == req.params.id && !p.is_deleted);
       if (!post) return res.status(404).json({ error: 'Post not found.' });
+      if (!db.store.forum_upvotes) db.store.forum_upvotes = [];
+      if (db.store.forum_upvotes.some(v => v.post_id == post.id && v.user_id === req.user.id)) {
+        return res.status(409).json({ error: 'Already upvoted this post.' });
+      }
+      db.store.forum_upvotes.push({ post_id: post.id, user_id: req.user.id });
       post.upvotes = (post.upvotes || 0) + 1;
       return res.json({ id: post.id, upvotes: post.upvotes });
     }
-    const result = await db.query(
-      'UPDATE forum_posts SET upvotes = upvotes + 1 WHERE id = $1 RETURNING id, upvotes', [req.params.id]
+
+    if (!UUID_PATTERN.test(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid post id.' });
+    }
+    const exists = await db.query(
+      'SELECT id FROM forum_posts WHERE id = $1 AND is_deleted = FALSE', [req.params.id]
     );
-    res.json(result.rows[0]);
+    if (!exists.rows.length) return res.status(404).json({ error: 'Post not found.' });
+
+    // The vote row and the counter change together, or not at all.
+    const updated = await db.transaction(async (client) => {
+      const vote = await client.query(
+        `INSERT INTO forum_post_upvotes (post_id, user_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING RETURNING post_id`,
+        [req.params.id, req.user.id]
+      );
+      if (vote.rowCount === 0) return null;
+      const result = await client.query(
+        'UPDATE forum_posts SET upvotes = COALESCE(upvotes, 0) + 1 WHERE id = $1 RETURNING id, upvotes',
+        [req.params.id]
+      );
+      return result.rows[0];
+    });
+    if (!updated) return res.status(409).json({ error: 'Already upvoted this post.' });
+    res.json(updated);
   } catch (err) {
     res.status(500).json({ error: 'Failed to upvote.' });
   }
