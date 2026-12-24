@@ -26,6 +26,7 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [userRole, setUserRole] = useState('');
+  const [verifiedRole, setVerifiedRole] = useState('');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -33,7 +34,13 @@ export default function Navbar() {
     const handleScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener('scroll', handleScroll);
     setUserRole(localStorage.getItem('cc_user_role') || '');
-    getCurrentUser().then(user => setUserRole(user?.role || '')).catch(() => {});
+    getCurrentUser()
+      .then(user => {
+        const role = user?.role || '';
+        setUserRole(role);
+        setVerifiedRole(role);
+      })
+      .catch(() => setVerifiedRole(''));
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -138,7 +145,7 @@ export default function Navbar() {
                 }}
               >
                 <span style={{ fontSize: '0.9rem' }}>{link.icon}</span>
-                {userRole === 'government' && link.href === '/forum' ? 'Reported Issues' : t(link.key)}
+                {userRole === 'government' && link.href === '/forum' ? t('government.ui.reported_issues') : t(link.key)}
               </Link>
             );
           })}
@@ -146,11 +153,28 @@ export default function Navbar() {
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {(verifiedRole === 'government' || verifiedRole === 'admin') && (
+            <span
+              aria-label={t(verifiedRole === 'admin' ? 'government.ui.roles.admin' : 'government.ui.roles.government')}
+              style={{
+                color: 'white',
+                background: 'rgba(255,255,255,0.12)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                borderRadius: 16,
+                padding: '5px 10px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {t(verifiedRole === 'admin' ? 'government.ui.roles.admin' : 'government.ui.roles.government')}
+            </span>
+          )}
           <LanguageSwitcher />
           <button
             id="logout-btn"
             onClick={handleLogout}
-            title="Logout"
+            title={t('nav.logout')}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -175,7 +199,7 @@ export default function Navbar() {
             }}
           >
             <LogOut size={14} />
-            Logout
+            {t('nav.logout')}
           </button>
           {/* Mobile menu button */}
           <button
@@ -191,7 +215,7 @@ export default function Navbar() {
               fontSize: '1.4rem',
             }}
             className="mobile-menu-btn"
-            aria-label="Toggle menu"
+            aria-label={t('nav.toggle_menu')}
           >
             {menuOpen ? '✕' : '☰'}
           </button>
@@ -236,7 +260,7 @@ export default function Navbar() {
                   marginBottom: 4,
                 }}
               >
-                {link.icon} {userRole === 'government' && link.href === '/forum' ? 'Reported Issues' : t(link.key)}
+                {link.icon} {userRole === 'government' && link.href === '/forum' ? t('government.ui.reported_issues') : t(link.key)}
               </Link>
             );
           })}

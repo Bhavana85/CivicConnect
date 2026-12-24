@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
-import { getReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus } from '@/lib/api';
+import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus, PROVISIONAL_DEPARTMENT_NOTE } from '@/lib/api';
+import { safeImageSrc } from '@/lib/imageValidation';
 import {
   ClipboardList,
   Clock,
@@ -146,6 +148,7 @@ const CATEGORY_IMAGES: Record<string, string> = {
 };
 
 export default function ComplaintsPage() {
+  const { t } = useTranslation();
   const [complaints, setComplaints] = useState<Report[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
@@ -160,23 +163,9 @@ export default function ComplaintsPage() {
     if (!silent) setIsLoading(true);
     else setIsRefreshing(true);
     try {
-      const res = await getReports();
-      const allReports: Report[] = res.data.reports || [];
-      const userName = localStorage.getItem('cc_user_name') || '';
-      const currentUserId = localStorage.getItem('cc_user_id');
-
-      const myReports = allReports.filter((r: any) => {
-        if (currentUserId && String(r.user_id) === currentUserId) return true;
-        if (userName && r.reporter_name === userName) return true;
-        return false;
-      });
-
-      setComplaints(
-        myReports.sort(
-          (a: any, b: any) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        )
-      );
+      const res = await getMyReports();
+      const myReports: Report[] = res.data.reports || [];
+      setComplaints(myReports);
     } catch {
       setComplaints([]);
     }
@@ -679,7 +668,8 @@ export default function ComplaintsPage() {
               const normStatus = normalizeStatus(c.status);
               const st = STATUS_CONFIG[normStatus] || DEFAULT_STATUS_CONFIG;
               const isExpanded = expandedId === c.id;
-              const photoUrl = c.photo_url || CATEGORY_IMAGES[c.category] || CATEGORY_IMAGES.other;
+              const photoUrl = safeImageSrc(c.photo_url) || CATEGORY_IMAGES[c.category] || CATEGORY_IMAGES.other;
+              const afterPhotoUrl = safeImageSrc(c.after_photo_url);
               const complaintIdFormatted = `#CC-${String(c.id).slice(0, 8).toUpperCase()}`;
 
               // Determine timeline steps
@@ -790,7 +780,7 @@ export default function ComplaintsPage() {
                           <Calendar size={13} color="#94a3b8" /> {timeAgo(c.created_at)}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <MapPin size={13} color="#94a3b8" /> {c.address_text?.split(',')[0] || 'Bengaluru'}
+                          <MapPin size={13} color="#94a3b8" /> {c.address_text?.split(',')[0] || t('home.location').split(',')[0]}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4, textTransform: 'capitalize' }}>
                           <Building size={13} color="#94a3b8" /> {c.category?.replace('_', ' ')}
@@ -1273,11 +1263,16 @@ export default function ComplaintsPage() {
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
                             <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Ward</div>
-                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>Ward {c.ward_number || 'BBMP Central'}</div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
+                              {c.ward_number ? `Ward ${c.ward_number}` : t('common.ward_unavailable')}
+                            </div>
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
                             <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Assigned Department</div>
-                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{c.assigned_to || 'Assigned to Ward Zone'}</div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{c.department || c.assigned_to || 'Assigned to Ward Zone'}</div>
+                            {c.department && (
+                              <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: 2 }}>{PROVISIONAL_DEPARTMENT_NOTE}</div>
+                            )}
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
                             <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Filed On</div>
@@ -1340,7 +1335,7 @@ export default function ComplaintsPage() {
                             </div>
                           </div>
 
-                          {normStatus === 'RESOLVED' && c.after_photo_url && (
+                          {normStatus === 'RESOLVED' && afterPhotoUrl && (
                             <div style={{ flex: '1 1 220px' }}>
                               <div
                                 style={{
@@ -1366,7 +1361,7 @@ export default function ComplaintsPage() {
                                 }}
                               >
                                 <img
-                                  src={c.after_photo_url}
+                                  src={afterPhotoUrl}
                                   alt="Resolved Proof"
                                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                 />

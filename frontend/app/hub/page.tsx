@@ -199,17 +199,14 @@ export default function HubPage() {
             <div style={{ opacity: 0.7, fontSize: '0.8rem', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
               {t('hub.ward_info')}
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>Ward 73 — Indiranagar</div>
-            <div style={{ opacity: 0.75, fontSize: '0.9rem', marginTop: 4 }}>Bengaluru East Zone · BBMP</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{t('home.location')}</div>
+            <div style={{ opacity: 0.75, fontSize: '0.9rem', marginTop: 4 }}>{t('hub.ward_details_unavailable')}</div>
           </div>
           <div>
             <div style={{ opacity: 0.7, fontSize: '0.8rem', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
               {t('hub.councillor')}
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>Sri. Ravi Kumar B.S.</div>
-            <div style={{ opacity: 0.75, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MapPin size={12} /> +91 80 2345 6789
-            </div>
+            <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>{t('hub.official_details_unavailable')}</div>
           </div>
         </div>
 
@@ -249,7 +246,7 @@ export default function HubPage() {
                     )}
                   </div>
                 ))}
-                {elections.length === 0 && <p style={{ fontSize: '0.9rem', color: '#64748b' }}>No upcoming elections.</p>}
+                {elections.length === 0 && <p style={{ fontSize: '0.9rem', color: '#64748b' }}>{t('hub.no_elections')}</p>}
               </div>
             </div>
 
@@ -315,7 +312,7 @@ export default function HubPage() {
                     </div>
                   </div>
                 ))}
-                {volunteers.length === 0 && <p style={{ fontSize: '0.9rem', color: '#64748b' }}>No volunteer programs available.</p>}
+                {volunteers.length === 0 && <p style={{ fontSize: '0.9rem', color: '#64748b' }}>{t('hub.no_volunteer_programs')}</p>}
               </div>
             </div>
           </div>
@@ -328,7 +325,7 @@ export default function HubPage() {
           <div style={modalContentStyle}>
             <h3 style={{ marginBottom: 16 }}>{elecModal.mode === 'add' ? 'Add Election' : 'Edit Election'}</h3>
             <form onSubmit={handleElecSubmit}>
-              <input required style={inputStyle} placeholder="Title (e.g. BBMP Council Elections)" value={elecForm.title} onChange={e => setElecForm({...elecForm, title: e.target.value})} />
+              <input required style={inputStyle} placeholder={t('hub.election_title_placeholder')} value={elecForm.title} onChange={e => setElecForm({...elecForm, title: e.target.value})} />
               <input required style={inputStyle} placeholder="Date (e.g. Dec 15, 2025)" value={elecForm.date} onChange={e => setElecForm({...elecForm, date: e.target.value})} />
               <input required style={inputStyle} placeholder="Type (e.g. Local Body)" value={elecForm.type} onChange={e => setElecForm({...elecForm, type: e.target.value})} />
               <input required style={inputStyle} placeholder="Status (e.g. Upcoming)" value={elecForm.status} onChange={e => setElecForm({...elecForm, status: e.target.value})} />
@@ -348,7 +345,7 @@ export default function HubPage() {
             <h3 style={{ marginBottom: 16 }}>{volModal.mode === 'add' ? 'Add Volunteer Program' : 'Edit Volunteer Program'}</h3>
             <form onSubmit={handleVolSubmit}>
               <input required style={inputStyle} placeholder="Name (e.g. Cleanup Drive)" value={volForm.name} onChange={e => setVolForm({...volForm, name: e.target.value})} />
-              <input required style={inputStyle} placeholder="Ward (e.g. Ward 73)" value={volForm.ward} onChange={e => setVolForm({...volForm, ward: e.target.value})} />
+              <input required style={inputStyle} placeholder={t('hub.ward_number_placeholder')} value={volForm.ward} onChange={e => setVolForm({...volForm, ward: e.target.value})} />
               <input required style={inputStyle} placeholder="Date/Time (e.g. Every Sunday, 7-9 AM)" value={volForm.date} onChange={e => setVolForm({...volForm, date: e.target.value})} />
               <input required type="number" style={inputStyle} placeholder="Spots" value={volForm.spots} onChange={e => setVolForm({...volForm, spots: parseInt(e.target.value) || 0})} />
               <input required style={inputStyle} placeholder="Icon Theme" value={volForm.icon} onChange={e => setVolForm({...volForm, icon: e.target.value})} />

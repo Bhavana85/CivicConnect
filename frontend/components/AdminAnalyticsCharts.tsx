@@ -16,6 +16,7 @@ import {
   ChartOptions,
 } from 'chart.js';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
+import { useTranslation } from 'react-i18next';
 import {
   BarChart3,
   PieChart,
@@ -52,6 +53,7 @@ export default function AdminAnalyticsCharts({
   loading,
   error,
 }: AdminAnalyticsChartsProps) {
+  const { t } = useTranslation();
   // If loading skeleton
   if (loading) {
     return (
@@ -129,12 +131,12 @@ export default function AdminAnalyticsCharts({
           <Inbox size={28} />
         </div>
         <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#1e293b', margin: 0 }}>
-          {hasActiveFilters ? 'No complaints match the selected filters.' : 'No complaint data available.'}
+          {hasActiveFilters ? t('analytics.no_filter_matches') : t('analytics.no_data')}
         </h3>
         <p style={{ color: '#64748b', fontSize: '0.88rem', maxWidth: 440, margin: '8px auto 0' }}>
           {hasActiveFilters
-            ? 'Try adjusting your filter selection or click "Reset Filters" to view all complaints.'
-            : 'Real-time interactive charts by category, status, priority, department, and timeline trends will automatically appear once complaints are filed.'}
+            ? t('analytics.adjust_filters')
+            : t('analytics.data_will_appear')}
         </p>
       </div>
     );
@@ -142,12 +144,12 @@ export default function AdminAnalyticsCharts({
 
   // ── 1. Category Chart Data ────────────────────────────────────────────────
   const categoryLabelsMap: Record<string, string> = {
-    pothole: 'Pothole & Roads',
-    streetlight: 'Streetlight',
-    water: 'Water Supply',
-    sewage: 'Sewage & Drainage',
-    garbage: 'Solid Waste',
-    other: 'Other Civic Issues',
+    pothole: t('report.categories.pothole'),
+    streetlight: t('report.categories.streetlight'),
+    water: t('report.categories.water'),
+    sewage: t('report.categories.sewage'),
+    garbage: t('report.categories.garbage'),
+    other: t('government.ui.category_labels.other'),
   };
   const categoryKeys = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'other'];
   const categoryLabels = categoryKeys.map((k) => categoryLabelsMap[k] || k);
@@ -157,7 +159,7 @@ export default function AdminAnalyticsCharts({
     labels: categoryLabels,
     datasets: [
       {
-        label: 'Complaints',
+        label: t('analytics.complaints'),
         data: categoryCounts,
         backgroundColor: [
           'rgba(37, 99, 235, 0.85)',   // Blue
@@ -189,7 +191,7 @@ export default function AdminAnalyticsCharts({
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (ctx) => ` Complaints: ${ctx.parsed.y}`,
+          label: (ctx) => ` ${t('analytics.complaints')}: ${ctx.parsed.y}`,
         },
       },
     },
@@ -207,15 +209,6 @@ export default function AdminAnalyticsCharts({
   };
 
   // ── 2. Status Chart Data (Doughnut) ──────────────────────────────────────
-  const statusLabelsMap: Record<string, string> = {
-    SUBMITTED: 'Submitted',
-    UNDER_REVIEW: 'Under Review',
-    VERIFIED: 'Verified',
-    ASSIGNED: 'Assigned',
-    IN_PROGRESS: 'In Progress',
-    RESOLVED: 'Resolved',
-    REJECTED: 'Rejected',
-  };
   const statusKeys = ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'];
   const statusRawCounts = statusKeys.map((k) => data.byStatus?.[k] || 0);
 
@@ -236,7 +229,7 @@ export default function AdminAnalyticsCharts({
   ];
 
   const statusChartData = {
-    labels: activeStatusIndices.map((i) => statusLabelsMap[statusKeys[i]]),
+    labels: activeStatusIndices.map((i) => t(`status.${statusKeys[i]}`)),
     datasets: [
       {
         data: activeStatusIndices.map((i) => statusRawCounts[i]),
@@ -271,7 +264,7 @@ export default function AdminAnalyticsCharts({
 
   // ── 3. Priority Chart Data ────────────────────────────────────────────────
   const priorityKeys = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
-  const priorityLabels = ['Critical', 'High', 'Medium', 'Low'];
+  const priorityLabels = priorityKeys.map((priority) => t(`government.ui.priority_names.${priority.toLowerCase()}`));
   const priorityCounts = priorityKeys.map((p) => data.byPriority?.[p] || 0);
   const priorityColors = [
     'rgba(239, 68, 68, 0.85)',   // Critical (Red)
@@ -285,7 +278,7 @@ export default function AdminAnalyticsCharts({
     labels: priorityLabels,
     datasets: [
       {
-        label: 'Complaints',
+        label: t('analytics.complaints'),
         data: priorityCounts,
         backgroundColor: priorityColors,
         borderColor: priorityBorders,
@@ -303,7 +296,7 @@ export default function AdminAnalyticsCharts({
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (ctx) => ` ${ctx.label} Priority: ${ctx.parsed.y}`,
+          label: (ctx) => ` ${ctx.label} ${t('government.ui.priority_suffix')}: ${ctx.parsed.y}`,
         },
       },
     },
@@ -322,14 +315,24 @@ export default function AdminAnalyticsCharts({
 
   // ── 4. Department Distribution (Horizontal Bar) ──────────────────────────
   const depts = data.byDepartment || [];
-  const deptLabels = depts.length > 0 ? depts.map((d) => d.department) : ['Unassigned'];
+  const departmentKeys: Record<string, string> = {
+    'Roads & Infrastructure': 'government.ui.departments.roads',
+    Electricity: 'government.ui.departments.electricity',
+    'Water Supply': 'government.ui.departments.water',
+    'Drainage & Sewage': 'government.ui.departments.drainage',
+    'Waste Management': 'government.ui.departments.waste',
+    Other: 'government.ui.departments.other',
+  };
+  const deptLabels = depts.length > 0
+    ? depts.map((d) => departmentKeys[d.department] ? t(departmentKeys[d.department], { defaultValue: d.department }) : d.department)
+    : [t('analytics.unassigned')];
   const deptCounts = depts.length > 0 ? depts.map((d) => d.count) : [0];
 
   const deptChartData = {
     labels: deptLabels,
     datasets: [
       {
-        label: 'Assigned Complaints',
+        label: t('analytics.assigned_complaints'),
         data: deptCounts,
         backgroundColor: 'rgba(79, 70, 229, 0.85)', // Indigo
         borderColor: '#4338ca',
@@ -348,7 +351,7 @@ export default function AdminAnalyticsCharts({
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (ctx) => ` Complaints: ${ctx.parsed.x}`,
+          label: (ctx) => ` ${t('analytics.complaints')}: ${ctx.parsed.x}`,
         },
       },
     },
@@ -367,14 +370,16 @@ export default function AdminAnalyticsCharts({
 
   // ── 5. Complaints Over Time (Line / Area Chart) ───────────────────────────
   const overTimeData = data.overTime || [];
-  const timeLabels = overTimeData.length > 0 ? overTimeData.map((d) => d.date) : ['No Data'];
+  const timeLabels = overTimeData.length > 0 ? overTimeData.map((d) => d.date) : [t('analytics.no_data_label')];
   const timeCounts = overTimeData.length > 0 ? overTimeData.map((d) => d.count) : [0];
+  const granularityKey = data.granularity ? `analytics.granularities.${data.granularity}` : 'analytics.timeline';
+  const granularityLabel = t(granularityKey, { defaultValue: data.granularity || t('analytics.timeline') });
 
   const overTimeChartData = {
     labels: timeLabels,
     datasets: [
       {
-        label: 'New Complaints',
+        label: t('analytics.new_complaints'),
         data: timeCounts,
         borderColor: '#2563eb',
         backgroundColor: 'rgba(37, 99, 235, 0.12)',
@@ -396,7 +401,7 @@ export default function AdminAnalyticsCharts({
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (ctx) => ` Complaints: ${ctx.parsed.y}`,
+          label: (ctx) => ` ${t('analytics.complaints')}: ${ctx.parsed.y}`,
         },
       },
     },
@@ -418,10 +423,10 @@ export default function AdminAnalyticsCharts({
       {/* Section Header */}
       <div style={{ marginBottom: 16 }}>
         <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-          <BarChart3 size={22} color="#1a4fa0" /> Civic Analytics & Visual Distributions
+          <BarChart3 size={22} color="#1a4fa0" /> {t('analytics.title')}
         </h2>
         <p style={{ fontSize: '0.84rem', color: '#64748b', margin: '3px 0 0' }}>
-          Visual breakdowns of complaints by category, lifecycle status, urgency priority, and departments.
+          {t('analytics.subtitle')}
         </p>
       </div>
 
@@ -449,14 +454,14 @@ export default function AdminAnalyticsCharts({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                <BarChart3 size={16} color="#2563eb" /> Complaints by Category
+                <BarChart3 size={16} color="#2563eb" /> {t('analytics.category_title')}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 0' }}>
-                Distribution across civic infrastructure domains
+                {t('analytics.category_subtitle')}
               </p>
             </div>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '3px 8px', borderRadius: 6 }}>
-              Bar Chart
+              {t('analytics.bar_chart')}
             </span>
           </div>
           <div style={{ height: 260, position: 'relative' }}>
@@ -480,14 +485,14 @@ export default function AdminAnalyticsCharts({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                <PieChart size={16} color="#059669" /> Complaints by Lifecycle Status
+                <PieChart size={16} color="#059669" /> {t('analytics.status_title')}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 0' }}>
-                Proportion of submitted, active, and resolved cases
+                {t('analytics.status_subtitle')}
               </p>
             </div>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '3px 8px', borderRadius: 6 }}>
-              Doughnut
+              {t('analytics.doughnut_chart')}
             </span>
           </div>
           <div style={{ height: 260, position: 'relative' }}>
@@ -511,14 +516,14 @@ export default function AdminAnalyticsCharts({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Activity size={16} color="#dc2626" /> Complaints by Urgency Priority
+                <Activity size={16} color="#dc2626" /> {t('analytics.priority_title')}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 0' }}>
-                Critical hazards vs standard municipal inquiries
+                {t('analytics.priority_subtitle')}
               </p>
             </div>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#dc2626', background: '#fef2f2', padding: '3px 8px', borderRadius: 6 }}>
-              Priority Tiers
+              {t('analytics.priority_tiers')}
             </span>
           </div>
           <div style={{ height: 260, position: 'relative' }}>
@@ -542,14 +547,14 @@ export default function AdminAnalyticsCharts({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Building2 size={16} color="#4338ca" /> Complaints by Department
+                <Building2 size={16} color="#4338ca" /> {t('analytics.department_title')}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 0' }}>
-                Workload allocation across municipal authorities
+                {t('analytics.department_subtitle')}
               </p>
             </div>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#4338ca', background: '#e0e7ff', padding: '3px 8px', borderRadius: 6 }}>
-              Department Load
+              {t('analytics.department_load')}
             </span>
           </div>
           <div style={{ height: 260, position: 'relative' }}>
@@ -574,14 +579,14 @@ export default function AdminAnalyticsCharts({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
             <div>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 7 }}>
-                <TrendingUp size={16} color="#2563eb" /> Complaint Volume Over Time
+                <TrendingUp size={16} color="#2563eb" /> {t('analytics.timeline_title')}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 0' }}>
-                Timeline trajectory of newly reported issues ({data.granularity || 'timeline'} aggregation)
+                {t('analytics.timeline_subtitle', { granularity: granularityLabel })}
               </p>
             </div>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '3px 8px', borderRadius: 6 }}>
-              Area Chart
+              {t('analytics.area_chart')}
             </span>
           </div>
           <div style={{ height: 260, position: 'relative' }}>

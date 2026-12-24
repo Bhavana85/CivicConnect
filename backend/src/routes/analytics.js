@@ -771,7 +771,7 @@ router.get('/all', async (req, res) => {
 
     const whereSQL = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-    const [overallRes, resTimeRes, supportRes, feedbackRes, catRes, statusRes, priorityRes, deptRes] = await Promise.all([
+    const [overallRes, resTimeRes, supportRes, feedbackRes, notResRes, catRes, statusRes, priorityRes, deptRes] = await Promise.all([
       db.query(`
         SELECT
           COUNT(*)                                                          AS total,

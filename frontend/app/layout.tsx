@@ -6,7 +6,7 @@ import { Toaster } from 'react-hot-toast';
 export const metadata: Metadata = {
   title: 'CivicConnect — ನಾಗರಿಕ ಸಂಪರ್ಕ',
   description: 'A multilingual civic tech platform for transparent municipal governance. Report issues, track budgets, and connect with your community.',
-  keywords: 'civic tech, BBMP, Bengaluru, municipal, pothole, report, budget transparency',
+  keywords: 'civic tech, Bagalkot, Karnataka, municipal, pothole, report, budget transparency',
   openGraph: {
     title: 'CivicConnect',
     description: 'Your Voice. Your City. | ನಿಮ್ಮ ಧ್ವನಿ. ನಿಮ್ಮ ನಗರ.',
@@ -48,4 +48,3 @@ export default function RootLayout({
     </html>
   );
 }
-
