@@ -453,9 +453,10 @@ test('/resolve cannot skip the workflow', async () => {
   const response = await send('/api/reports/15/resolve', {
     method: 'PATCH',
     cookie: sessionCookie(OFFICER),
-    body: { after_photo_url: 'https://example.test/a.jpg' },
+    body: { after_photo_url: 'https://example.test/a.jpg', resolution_description: 'Repaired' },
   });
   assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Invalid status transition/);
   assert.equal(db.store.reports.find((r) => r.id === 15).status, 'SUBMITTED');
 });
 

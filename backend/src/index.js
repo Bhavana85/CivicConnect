@@ -1,12 +1,14 @@
-const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+require('dotenv').config({
+  path: require('path').resolve(__dirname, '../.env'),
+  quiet: true
+});
 
 const { assertSecurityConfig } = require('./config/security');
 
 // Catch startup errors
 process.on('uncaughtException', (err) => {
-  console.error('❌ UNCAUGHT EXCEPTION:', err.message);
-  console.error(err.stack);
+  console.error('Uncaught server exception.');
+  process.exit(1);
 });
 
 function exitWithError(message) {
@@ -33,6 +35,6 @@ db.verifyConnection()
       console.log(`📋 Health check: http://localhost:${PORT}/health\n`);
     });
   })
-  .catch((err) => exitWithError(`Cannot connect to the database: ${err.message}`));
+  .catch(() => exitWithError('Cannot connect to the database configured by DEMO_DATABASE_URL.'));
 
 module.exports = app;

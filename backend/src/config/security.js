@@ -7,6 +7,8 @@
 
 'use strict';
 
+const { getDatabaseConfig } = require('./database');
+
 const MIN_SECRET_LENGTH = 32;
 const WEAK_SECRET = /change|your[_-]|example|placeholder|redacted|secret_here|password/i;
 const DEV_ORIGINS = [
@@ -50,9 +52,7 @@ function assertSecurityConfig() {
     throw new Error('The server cannot run with NODE_ENV=test. In-memory data is for automated tests only.');
   }
   jwtSecret();
-  if (!process.env.DATABASE_URL) {
-    throw new Error('DATABASE_URL must be set.');
-  }
+  getDatabaseConfig();
   if (process.env.NODE_ENV === 'production') {
     const origins = allowedOrigins();
     if (origins.length === 0 || origins.some((origin) => !origin.startsWith('https://'))) {
