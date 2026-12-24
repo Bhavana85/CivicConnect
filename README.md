@@ -4,7 +4,7 @@
 
 ### Your Voice. Your City. | ನಿಮ್ಮ ಧ್ವನಿ. ನಿಮ್ಮ ನಗರ.
 
-A **multilingual civic technology platform** for transparent municipal governance — built for Bengaluru's 1.2 crore citizens.
+A **multilingual civic technology platform** for transparent municipal governance — built for the citizens of Bagalkot City, Karnataka.
 
 Report civic issues, track government budgets, engage in community forums, and receive real-time local alerts — all in **English** and **ಕನ್ನಡ**.
 
@@ -158,17 +158,21 @@ Report civic issues, track government budgets, engage in community forums, and r
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/ChetanShebannavar/Civic-Website.git
-cd Civic-Website
+git clone https://github.com/Bhavana85/CivicConnect.git
+cd CivicConnect
 ```
 
 ### 2. Start the Database (Docker)
 
 ```bash
+# choose any password; reuse the same one in backend/.env below
+export POSTGRES_PASSWORD='<choose-a-password>'      # PowerShell: $env:POSTGRES_PASSWORD='<choose-a-password>'
 docker-compose up -d db
 ```
 
-This spins up a **PostgreSQL 15 + PostGIS 3.4** container and automatically runs the schema and seed scripts.
+This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–010 (except 003, which the API does not use).
+
+> **Sample data is a placeholder.** `database/seed.sql` still contains Bengaluru sample budget items, alerts and complaints. Bagalkot ward and department data has not been added yet, and no Bagalkot ward list is included in this repository.
 
 ### 3. Configure Backend Environment
 
@@ -181,11 +185,13 @@ Edit `backend/.env` with your credentials:
 ```env
 PORT=5000
 NODE_ENV=development
-DATABASE_URL=postgresql://civicconnect:<password>@localhost:5432/civicconnect
+DEMO_DATABASE_URL=postgresql://civicconnect_demo_app:<password>@localhost:5432/civicconnect_demo
 JWT_SECRET=<random value, see backend/.env.example>
-JWT_EXPIRES_IN=7d
+JWT_EXPIRES_IN=12h
 FRONTEND_URL=http://localhost:3000
 ```
+
+The server refuses to start if `JWT_SECRET` is missing or weak, or if `DEMO_DATABASE_URL` does not point at `civicconnect_demo` as `civicconnect_demo_app`. `DATABASE_URL` is used only by the `migrate` and `set-password` scripts, which accept only the `civicconnect_test` database.
 
 ### 4. Install Dependencies & Start Backend
 
@@ -208,13 +214,9 @@ npm run dev
 
 The app will be available at `http://localhost:3000`.
 
-### 6. (Alternative) Start Everything with Docker Compose
+### 6. Docker Compose
 
-```bash
-docker-compose up --build
-```
-
-This starts the database and backend services together.
+Docker Compose currently runs only the database. The `backend` service is commented out in `docker-compose.yml` because the repository has no `backend/Dockerfile`. Start the API and the frontend with `npm run dev` as shown above.
 
 ---
 
@@ -294,7 +296,6 @@ CivicConnect/
 | `GET` | `/api/reports` | Get all reports (with filters) |
 | `POST` | `/api/reports` | Create a new issue report |
 | `PATCH` | `/api/reports/:id` | Update report status |
-| `POST` | `/api/reports/:id/like` | Upvote a report |
 | `POST` | `/api/reports/:id/comments` | Add a comment |
 | `PATCH` | `/api/reports/:id/verify` | Verify/reject a report (admin) |
 
@@ -400,7 +401,7 @@ Please ensure your code follows the existing code style and includes appropriate
 
 <div align="center">
 
-**Built with ❤️ for Bengaluru | ಬೆಂಗಳೂರಿಗಾಗಿ ❤️ ಯಿಂದ ನಿರ್ಮಿಸಲಾಗಿದೆ**
+**Built with ❤️ for Bagalkot City | ಬಾಗಲಕೋಟೆಗಾಗಿ ❤️ ಯಿಂದ ನಿರ್ಮಿಸಲಾಗಿದೆ**
 
 🏛️ CivicConnect — Empowering citizens through technology
 

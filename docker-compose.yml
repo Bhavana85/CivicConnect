@@ -1,36 +1,60 @@
 version: '3.9'
 
+# Local development database for CivicConnect (Bagalkot City).
+#
+# The names below match what the API server accepts (backend/src/config/database.js):
+# database `civicconnect_demo`, role `civicconnect_demo_app`.
+#
+# On the first start of an empty volume, PostgreSQL runs the files in
+# /docker-entrypoint-initdb.d in alphabetical order: the base schema, the sample
+# data, then migrations 001-010 (003 is left out; the API does not use its columns).
+# Init scripts run only once. To re-run them the volume must be removed, which
+# deletes the data, so do that deliberately.
+
 services:
   db:
     image: postgis/postgis:15-3.4
     container_name: civicconnect_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: civicconnect
+      POSTGRES_USER: civicconnect_demo_app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting}
-      POSTGRES_DB: civicconnect
+      POSTGRES_DB: civicconnect_demo
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
-      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./database/migrations/001_advanced_complaint_workflow.sql:/docker-entrypoint-initdb.d/03_001_advanced_complaint_workflow.sql:ro
+      - ./database/migrations/002_complaint_priority.sql:/docker-entrypoint-initdb.d/03_002_complaint_priority.sql:ro
+      - ./database/migrations/004_add_department_to_reports.sql:/docker-entrypoint-initdb.d/03_004_add_department_to_reports.sql:ro
+      - ./database/migrations/005_create_notifications.sql:/docker-entrypoint-initdb.d/03_005_create_notifications.sql:ro
+      - ./database/migrations/006_add_resolution_description.sql:/docker-entrypoint-initdb.d/03_006_add_resolution_description.sql:ro
+      - ./database/migrations/007_create_feedback.sql:/docker-entrypoint-initdb.d/03_007_create_feedback.sql:ro
+      - ./database/migrations/008_notification_feedback_type.sql:/docker-entrypoint-initdb.d/03_008_notification_feedback_type.sql:ro
+      - ./database/migrations/009_auth_security.sql:/docker-entrypoint-initdb.d/03_009_auth_security.sql:ro
+      - ./database/migrations/010_otp_security.sql:/docker-entrypoint-initdb.d/03_010_otp_security.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U civicconnect"]
+      test: ["CMD-SHELL", "pg_isready -U civicconnect_demo_app -d civicconnect_demo"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  backend:
-    build: ./backend
-    container_name: civicconnect_api
-    restart: unless-stopped
-    env_file: ./backend/.env
-    ports:
-      - "5000:5000"
-    depends_on:
-      db:
-        condition: service_healthy
+  # The API service is disabled: the repository has no backend/Dockerfile, so
+  # `docker-compose up --build` fails on it. Run the API with `npm run dev` in
+  # backend/ instead (see README). Re-enable it once a Dockerfile exists.
+  #
+  # backend:
+  #   build: ./backend
+  #   container_name: civicconnect_api
+  #   restart: unless-stopped
+  #   env_file: ./backend/.env
+  #   ports:
+  #     - "5000:5000"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
 
 volumes:
   pgdata:
