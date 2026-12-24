@@ -30,6 +30,7 @@ import {
   AnalyticsFilters,
 } from '@/lib/api';
 import { imageValueError, safeImageSrc } from '@/lib/imageValidation';
+import { OSM_COPYRIGHT_URL, nominatimFetch } from '@/lib/geocoding';
 import toast from 'react-hot-toast';
 import {
   BarChart2,
@@ -274,14 +275,11 @@ export default function GovernmentDashboard() {
     setLocationLabel(null);
     setLocationLookupState('loading');
     try {
-      const params = new URLSearchParams({
+      const response = await nominatimFetch('reverse', {
         format: 'jsonv2',
         lat: String(report.lat),
         lon: String(report.lng),
-        // Demo contact address for OpenStreetMap Nominatim; replace it before production.
-        email: 'contact@civicconnect.example',
       });
-      const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`);
       if (!response.ok) throw new Error(`OpenStreetMap lookup failed with status ${response.status}.`);
       const result = await response.json() as { display_name?: unknown };
       if (typeof result.display_name === 'string' && result.display_name.trim()) {
@@ -1014,7 +1012,9 @@ export default function GovernmentDashboard() {
                                 {locationLookupState === 'unavailable' && t('government.location_lookup_unavailable')}
                                 {locationLookupState === 'error' && t('government.location_lookup_failed')}
                               </p>
-                              <p style={{ color: '#64748b', fontSize: '0.7rem', margin: '2px 0 0' }}>{t('common.geocoder_demo_note')}</p>
+                              <p style={{ color: '#64748b', fontSize: '0.7rem', margin: '2px 0 0' }}>
+                                &copy; <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>OpenStreetMap</a> contributors
+                              </p>
                             </div>
                           )}
                           <div style={{ gridColumn: '1 / -1' }}>

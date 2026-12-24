@@ -355,7 +355,6 @@ const en = {
     submit: 'Submit', search: 'Search', filter: 'Filter', all: 'All',
     viewAll: 'View All', learnMore: 'Learn More', poweredBy: 'Powered by CivicConnect',
     retry: 'Retry', sign_in: 'Sign in',
-    geocoder_demo_note: 'Address lookup uses OpenStreetMap with a demo contact address (contact@civicconnect.example); replace it before production.',
   },
   status: {
     pending: 'Pending', in_progress: 'In Progress', resolved: 'Resolved', rejected: 'Rejected',
@@ -739,7 +738,6 @@ const kn: typeof en = {
     submit: 'ಸಲ್ಲಿಸಿ', search: 'ಹುಡುಕಿ', filter: 'ಫಿಲ್ಟರ್', all: 'ಎಲ್ಲ',
     viewAll: 'ಎಲ್ಲ ವೀಕ್ಷಿಸಿ', learnMore: 'ಇನ್ನಷ್ಟು ತಿಳಿಯಿರಿ', poweredBy: 'CivicConnect ಮೂಲಕ ಚಾಲಿತ',
     retry: 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', sign_in: 'ಲಾಗಿನ್ ಮಾಡಿ',
-    geocoder_demo_note: 'ವಿಳಾಸ ಹುಡುಕಾಟವು OpenStreetMap ಅನ್ನು ಡೆಮೊ ಸಂಪರ್ಕ ವಿಳಾಸದೊಂದಿಗೆ (contact@civicconnect.example) ಬಳಸುತ್ತದೆ; ಉತ್ಪಾದನೆಗೆ ಮೊದಲು ಬದಲಾಯಿಸಿ.',
   },
   status: {
     pending: 'ಬಾಕಿ ಇದೆ', in_progress: 'ಪ್ರಗತಿಯಲ್ಲಿದೆ', resolved: 'ಪರಿಹರಿಸಲಾಗಿದೆ', rejected: 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',

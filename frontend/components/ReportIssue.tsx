@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
 import { createReport, getReports, updateReportStatus } from '@/lib/api';
+import { isAbortError, nominatimFetch } from '@/lib/geocoding';
 import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '@/lib/imageValidation';
 import toast from 'react-hot-toast';
 import { MapPin, Search, Crosshair, ClipboardList, Send, Loader, CheckCircle, Clock, ThumbsUp, User, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Shield } from 'lucide-react';
@@ -112,12 +113,19 @@ export default function ReportIssue() {
     });
   }, [fetchReports]);
 
+  // A newer map click cancels a lookup that has not been sent yet and ignores a stale answer.
+  const reverseAbort = useRef<AbortController | null>(null);
+
   const handleSetLocation = async (lat: number, lng: number) => {
     setPinLocation({ lat, lng });
     setLocating(true);
     setLocationMsg('Fetching address...');
+    reverseAbort.current?.abort();
+    const controller = new AbortController();
+    reverseAbort.current = controller;
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&email=contact@civicconnect.example`);
+      const res = await nominatimFetch('reverse', { format: 'json', lat: String(lat), lon: String(lng) }, controller.signal);
+      if (!res.ok) throw new Error(`Reverse lookup failed with status ${res.status}.`);
       const data = await res.json();
       if (data && data.display_name) {
         setAddressText(data.display_name);
@@ -127,20 +135,22 @@ export default function ReportIssue() {
         setLocationMsg(t('report.locationSet'));
       }
     } catch (err) {
+      if (isAbortError(err)) return;
       setAddressText(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
       setLocationMsg(t('report.locationSet'));
     } finally {
-      setLocating(false);
+      if (reverseAbort.current === controller) setLocating(false);
     }
   };
 
   const handleSearchLocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
+    if (!searchQuery.trim() || isSearching) return;
     setIsSearching(true);
     setLocationMsg('Searching...');
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=1&email=contact@civicconnect.example`);
+      const res = await nominatimFetch('search', { format: 'json', q: searchQuery.trim(), limit: '1' });
+      if (!res.ok) throw new Error(`Search failed with status ${res.status}.`);
       const data = await res.json();
       if (data && data.length > 0) {
         const result = data[0];
@@ -306,7 +316,7 @@ export default function ReportIssue() {
         style={{ height: '100%', width: '100%' }}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <ClickableMap />
@@ -460,7 +470,7 @@ export default function ReportIssue() {
                     style={{ height: '100%', width: '100%' }}
                   >
                     <TileLayer
-                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
                     <ClickableMap />
@@ -527,10 +537,6 @@ export default function ReportIssue() {
               {locationMsg}
             </div>
           )}
-          {/* contact@civicconnect.example is a demo address sent to OpenStreetMap Nominatim; replace it before production. */}
-          <p style={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 1000, margin: 0, background: 'rgba(255,255,255,0.92)', color: '#475569', fontSize: '0.7rem', padding: '3px 8px', borderRadius: 6 }}>
-            {t('common.geocoder_demo_note')}
-          </p>
         </div>
 
         {/* Form Panel */}

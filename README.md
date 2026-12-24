@@ -209,10 +209,13 @@ Health check: `http://localhost:5000/health`
 ```bash
 cd frontend
 npm install
+cp .env.example .env.local   # optional; PowerShell: Copy-Item .env.example .env.local
 npm run dev
 ```
 
 The app will be available at `http://localhost:3000`.
+
+`NEXT_PUBLIC_CONTACT_EMAIL` in `frontend/.env.local` is optional. When set, it is sent to OpenStreetMap as the contact address on address lookups; when empty, no email is sent. `.env.local` is ignored by git.
 
 ### 6. Docker Compose
 
