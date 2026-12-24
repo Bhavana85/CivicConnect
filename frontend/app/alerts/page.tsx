@@ -2,34 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
+import SampleDataNotice from '@/components/SampleDataNotice';
 import { useTranslation } from 'react-i18next';
 import { getAlerts } from '@/lib/api';
 import { Bell, Loader, CheckCircle, Clock, Construction, CloudRain, PartyPopper, AlertTriangle, Megaphone } from 'lucide-react';
-
-// Fallback mock data
-const MOCK_ALERTS = [
-  {
-    id: '1', alert_type: 'road_closure',
-    title_en: 'Road Closure: MG Road', title_kn: 'ರಸ್ತೆ ಮುಚ್ಚಿದೆ: ಎಂ.ಜಿ. ರಸ್ತೆ',
-    body_en: 'MG Road between Trinity Circle and Halasuru Gate is closed for metro rail work from April 18–25, 2026. Use Residency Road as alternate route.',
-    body_kn: 'ಏಪ್ರಿಲ್ 18–25, 2026 ರ ತನಕ ಮೆಟ್ರೋ ಕೆಲಸಕ್ಕಾಗಿ ಟ್ರಿನಿಟಿ ಸರ್ಕಲ್ ಮತ್ತು ಹಲಸೂರು ಗೇಟ್ ನಡುವಿನ ಎಂ.ಜಿ. ರಸ್ತೆ ಮುಚ್ಚಲಾಗಿದೆ.',
-    severity: 'warning', expires_at: 'April 25, 2026', ward_numbers: [42, 43, 44], icon: <Construction size={24} />,
-  },
-  {
-    id: '2', alert_type: 'weather',
-    title_en: 'Heavy Rain Advisory', title_kn: 'ಭಾರಿ ಮಳೆ ಎಚ್ಚರಿಕೆ',
-    body_en: 'IMD has issued a Yellow Alert for heavy rainfall in Bengaluru. Citizens are advised to avoid low-lying areas and subways.',
-    body_kn: 'ಬೆಂಗಳೂರಿನಲ್ಲಿ ಭಾರಿ ಮಳೆಗಾಗಿ IMD ಹಳದಿ ಎಚ್ಚರಿಕೆ ನೀಡಿದೆ. ನಾಗರಿಕರು ತಗ್ಗು ಪ್ರದೇಶಗಳನ್ನು ತಪ್ಪಿಸಬೇಕು.',
-    severity: 'warning', expires_at: 'April 19, 2026', ward_numbers: null, icon: <CloudRain size={24} />,
-  },
-  {
-    id: '3', alert_type: 'event',
-    title_en: 'Rajyotsava Parade — Road Restrictions', title_kn: 'ರಾಜ್ಯೋತ್ಸವ ಮೆರವಣಿಗೆ — ರಸ್ತೆ ನಿರ್ಬಂಧ',
-    body_en: 'Several roads around Vidhana Soudha will have restricted access on November 1 from 8 AM to 2 PM for the Karnataka Rajyotsava Day parade.',
-    body_kn: 'ಕರ್ನಾಟಕ ರಾಜ್ಯೋತ್ಸವ ಮೆರವಣಿಗೆಗಾಗಿ ನವೆಂಬರ್ 1 ರಂದು ಬೆಳಿಗ್ಗೆ 8 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2 ರ ತನಕ ವಿಧಾನ ಸೌಧ ಸುತ್ತ ರಸ್ತೆ ನಿರ್ಬಂಧ.',
-    severity: 'info', expires_at: 'November 1, 2026', ward_numbers: [1, 2, 3], icon: <PartyPopper size={24} />,
-  },
-];
 
 const ALERT_ICONS: Record<string, React.ReactNode> = {
   road_closure: <Construction size={24} />, weather: <CloudRain size={24} />, event: <PartyPopper size={24} />, emergency: <AlertTriangle size={24} />,
@@ -46,28 +22,35 @@ export default function AlertsPage() {
   const lang = i18n.language === 'kn' ? 'kn' : 'en';
   const [alerts, setAlerts] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    const fetchAlerts = async () => {
+    const loadAlerts = async () => {
       try {
         const res = await getAlerts();
         const data = res.data.alerts;
-        if (data && data.length > 0) {
-          setAlerts(data.map((a: any) => ({
-            ...a,
-            icon: ALERT_ICONS[a.alert_type] || <Megaphone size={24} />,
-          })));
-        } else {
-          setAlerts(MOCK_ALERTS);
-        }
+        setAlerts((data || []).map((a: any) => ({
+          ...a,
+          icon: ALERT_ICONS[a.alert_type] || <Megaphone size={24} />,
+        })));
       } catch {
-        setAlerts(MOCK_ALERTS);
+        // Never show "no alerts" when the real answer is "could not load".
+        setAlerts([]);
+        setLoadError(true);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchAlerts();
-  }, []);
+    loadAlerts();
+  }, [reloadKey]);
+
+  const retryAlerts = () => {
+    setIsLoading(true);
+    setLoadError(false);
+    setReloadKey((k) => k + 1);
+  };
 
   return (
     <>
@@ -80,9 +63,16 @@ export default function AlertsPage() {
           <p className="page-subtitle">{t('alerts.subtitle')}</p>
         </div>
 
+        {!isLoading && !loadError && alerts.length > 0 && <SampleDataNotice />}
+
         {isLoading ? (
-          <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <div role="status" style={{ textAlign: 'center', padding: 60, color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Loader size={16} className="animate-spin" /> {t('common.loading')}
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="civic-card" style={{ padding: 48, textAlign: 'center', color: '#b91c1c' }}>
+            <div style={{ fontSize: '1rem', fontWeight: 500, marginBottom: 12 }}>{t('alerts.error')}</div>
+            <button type="button" className="btn-secondary" onClick={retryAlerts}>{t('common.retry')}</button>
           </div>
         ) : alerts.length === 0 ? (
           <div className="civic-card" style={{ padding: 48, textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -129,7 +119,7 @@ export default function AlertsPage() {
                           </span>
                           {alert.ward_numbers && (
                             <span className="badge" style={{ background: '#f1f5f9', color: '#475569' }}>
-                              Wards: {Array.isArray(alert.ward_numbers) ? alert.ward_numbers.join(', ') : alert.ward_numbers}
+                              {t('alerts.wards')}: {Array.isArray(alert.ward_numbers) ? alert.ward_numbers.join(', ') : alert.ward_numbers}
                             </span>
                           )}
                         </div>

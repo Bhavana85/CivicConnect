@@ -1,10 +1,15 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { MapPin, MessageCircle, ThumbsUp, CheckCircle, Clock, AlertTriangle, Send, ChevronDown, ChevronUp, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Check, X, Loader, User, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getComments, addComment, likeIssue, updateReportStatus } from '../lib/api';
+import {
+  getComments, addComment, updateReportStatus, getSupport, supportReport, unsupportReport,
+  isUnauthorizedError, apiErrorStatus, normalizeStatus, SUPPORTABLE_STATUSES,
+} from '../lib/api';
+import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '../lib/imageValidation';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   pothole: <AlertCircle size={14} />, streetlight: <Lightbulb size={14} />, water: <Droplets size={14} />, sewage: <HardHat size={14} />, garbage: <Trash2 size={14} />, other: <MapPin size={14} />,
@@ -65,8 +70,18 @@ export default function IssueCard({ issue }: IssueCardProps) {
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
+  const [commentsState, setCommentsState] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
   const [likes, setLikes] = useState(issue.upvotes || 0);
   const [hasLiked, setHasLiked] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  // The button stays disabled until the server has said whether this user already
+  // supports the complaint, so a slow first answer cannot overwrite a newer one.
+  const [supportReady, setSupportReady] = useState(false);
+  const [supportReloadKey, setSupportReloadKey] = useState(0);
+  // The cc_user_* values only remember who was signed in for display. The server
+  // decides: a 401 from any call below marks the session as lost.
+  const [sessionLost, setSessionLost] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sliderPosition, setSliderPosition] = useState(50);
   const [isHovered, setIsHovered] = useState(false);
@@ -81,30 +96,82 @@ export default function IssueCard({ issue }: IssueCardProps) {
     setLocalIssue(issue);
   }, [issue]);
 
-  const fetchComments = async () => {
+  const signedIn = Boolean(userRole) && !sessionLost;
+  const supportable = SUPPORTABLE_STATUSES.includes(normalizeStatus(localIssue.status));
+
+  const loadComments = async () => {
     try {
-      const res = await getComments(issue.id);
+      const res = await getComments(localIssue.id);
       setComments(res.data.comments || []);
-    } catch (err) {
-      console.error('Failed to load comments');
+      setCommentsState('ready');
+    } catch {
+      setCommentsState('error');
     }
+  };
+
+  // Used by Retry and after posting; the first load is started by the effect below.
+  const fetchComments = () => {
+    setCommentsState('loading');
+    return loadComments();
   };
 
   useEffect(() => {
     if (showComments) {
-      fetchComments();
+      loadComments();
     }
   }, [showComments, localIssue.id]);
 
-  const handleLike = async () => {
-    if (hasLiked) return;
+  // Whether this user has already supported the complaint, and the shared count,
+  // both come from the server so every browser and every user sees the same thing.
+  useEffect(() => {
+    if (!signedIn || !supportable) return;
+    let cancelled = false;
+    getSupport(localIssue.id)
+      .then((res) => {
+        if (cancelled) return;
+        setLikes(res.data.support_count);
+        setHasLiked(res.data.user_supported);
+        setSupportError(null);
+        setSupportReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isUnauthorizedError(err)) setSessionLost(true);
+        else setSupportError(t('issueCard.support_load_error'));
+      });
+    return () => { cancelled = true; };
+  }, [signedIn, supportable, localIssue.id, supportReloadKey, t]);
+
+  const retrySupportLoad = () => {
+    setSupportError(null);
+    setSupportReloadKey((k) => k + 1);
+  };
+
+  const handleSupport = async () => {
+    if (supportBusy || !supportReady || !signedIn || !supportable) return;
+    setSupportBusy(true);
+    setSupportError(null);
     try {
-      await likeIssue(localIssue.id);
-      setLikes(prev => prev + 1);
-      setHasLiked(true);
-      toast.success('Thanks for your support!');
+      const res = hasLiked ? await unsupportReport(localIssue.id) : await supportReport(localIssue.id);
+      setLikes(res.data.support_count);
+      setHasLiked(res.data.user_supported);
     } catch (err) {
-      toast.error('Please login to upvote.');
+      if (isUnauthorizedError(err)) {
+        setSessionLost(true);
+      } else if (apiErrorStatus(err) === 409) {
+        // Already supported from another tab or device: show what the server has.
+        try {
+          const current = await getSupport(localIssue.id);
+          setLikes(current.data.support_count);
+          setHasLiked(current.data.user_supported);
+        } catch {
+          setSupportError(t('issueCard.support_error'));
+        }
+      } else {
+        setSupportError(t('issueCard.support_error'));
+      }
+    } finally {
+      setSupportBusy(false);
     }
   };
 
@@ -114,12 +181,17 @@ export default function IssueCard({ issue }: IssueCardProps) {
 
     setIsSubmitting(true);
     try {
-      await addComment(localIssue.id, newComment);
+      await addComment(localIssue.id, newComment.trim());
       setNewComment('');
       fetchComments();
-      toast.success('Comment added');
+      toast.success(t('issueCard.comment_added'));
     } catch (err) {
-      toast.error('Please login to comment.');
+      if (isUnauthorizedError(err)) {
+        setSessionLost(true);
+        toast.error(t('issueCard.comment_signin'));
+      } else {
+        toast.error(t('issueCard.comment_error'));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -136,16 +208,25 @@ export default function IssueCard({ issue }: IssueCardProps) {
     return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   };
 
+  const chooseAfterPhoto = (file: File) => {
+    readImageFile(file).then(setAfterPhotoUrl).catch((err: Error) => toast.error(err.message));
+  };
+
   const handleResolve = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!afterPhotoUrl.trim()) {
       toast.error('Please provide an image URL');
       return;
     }
+    const photoError = imageValueError(afterPhotoUrl.trim());
+    if (photoError) {
+      toast.error(photoError);
+      return;
+    }
     setIsResolving(true);
     try {
       const res = await updateReportStatus(
-        parseInt(localIssue.id),
+        localIssue.id,
         'RESOLVED',
         'Issue resolved on site with photo proof.',
         undefined,
@@ -164,7 +245,8 @@ export default function IssueCard({ issue }: IssueCardProps) {
 
   const normStatus = localIssue.status?.toUpperCase() === 'PENDING' ? 'SUBMITTED' : (localIssue.status?.toUpperCase() || 'SUBMITTED');
   const statusCfg = STATUS_CONFIG[normStatus] || STATUS_CONFIG[localIssue.status] || STATUS_CONFIG.SUBMITTED;
-  const displayPhoto = localIssue.photo_url || CATEGORY_IMAGES[localIssue.category] || CATEGORY_IMAGES.other;
+  const displayPhoto = safeImageSrc(localIssue.photo_url) || CATEGORY_IMAGES[localIssue.category] || CATEGORY_IMAGES.other;
+  const displayAfterPhoto = safeImageSrc(localIssue.after_photo_url);
 
   return (
     <div
@@ -198,7 +280,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               background: statusCfg.bg, color: statusCfg.color,
               textTransform: 'uppercase', letterSpacing: '0.04em',
             }}>
-              {statusCfg.icon} {statusCfg.label}
+              {statusCfg.icon} {t(`status.${normStatus}`, { defaultValue: statusCfg.label })}
             </span>
             <span style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -207,11 +289,12 @@ export default function IssueCard({ issue }: IssueCardProps) {
               background: '#f1f5f9', color: '#64748b',
               textTransform: 'capitalize',
             }}>
-              {CATEGORY_ICONS[localIssue.category] || <MapPin size={14} />} {localIssue.category}
+              {CATEGORY_ICONS[localIssue.category] || <MapPin size={14} />} {t(`report.categories.${localIssue.category}`, { defaultValue: localIssue.category })}
             </span>
             {(() => {
               const pKey = (localIssue.priority || 'MEDIUM').toUpperCase();
               const pCfg = PRIORITY_BADGE_CONFIG[pKey] || PRIORITY_BADGE_CONFIG.MEDIUM;
+              const priorityLabel = t(`government.ui.priority_names.${pKey.toLowerCase()}`, { defaultValue: pCfg.label });
               return (
                 <span style={{
                   display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -220,7 +303,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                   background: pCfg.bg, color: pCfg.color, border: `1px solid ${pCfg.border}`,
                   textTransform: 'uppercase', letterSpacing: '0.04em',
                 }}>
-                  {pCfg.icon} {pCfg.label}
+                  {pCfg.icon} {priorityLabel}
                 </span>
               );
             })()}
@@ -266,7 +349,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
       {/* ── Image / Before-After ── */}
       {displayPhoto && (
         <div style={{ position: 'relative', width: '100%', height: 260, background: '#f1f5f9', overflow: 'hidden' }}>
-          {localIssue.status === 'resolved' && localIssue.after_photo_url ? (
+          {localIssue.status === 'resolved' && displayAfterPhoto ? (
             <div
               style={{ position: 'absolute', inset: 0, userSelect: 'none', overflow: 'hidden', cursor: 'ew-resize' }}
               onMouseMove={(e) => {
@@ -281,7 +364,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                 setSliderPosition((x / rect.width) * 100);
               }}
             >
-              <img src={localIssue.after_photo_url} alt="After" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src={displayAfterPhoto} alt="After" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
               <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>AFTER</div>
 
               <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', width: `${sliderPosition}%` }}>
@@ -329,35 +412,43 @@ export default function IssueCard({ issue }: IssueCardProps) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {/* Like button */}
             <button
-              onClick={handleLike}
+              onClick={handleSupport}
+              disabled={!supportable || !signedIn || !supportReady || supportBusy}
+              aria-pressed={hasLiked}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
                 padding: '8px 16px', borderRadius: 10,
                 border: hasLiked ? '1.5px solid #2563eb' : '1.5px solid #e2e8f0',
                 background: hasLiked ? '#eff6ff' : 'white',
                 color: hasLiked ? '#2563eb' : '#64748b',
-                cursor: hasLiked ? 'default' : 'pointer',
+                cursor: (!supportable || !signedIn || !supportReady) ? 'not-allowed' : supportBusy ? 'wait' : 'pointer',
+                opacity: (!supportable || !signedIn || !supportReady) ? 0.6 : 1,
                 fontSize: '0.82rem', fontWeight: 600,
                 transition: 'all 0.2s ease',
               }}
               onMouseEnter={(e) => {
-                if (!hasLiked) {
+                if (supportable && signedIn && supportReady && !hasLiked) {
                   e.currentTarget.style.borderColor = '#2563eb';
                   e.currentTarget.style.color = '#2563eb';
                   e.currentTarget.style.background = '#eff6ff';
                 }
               }}
               onMouseLeave={(e) => {
-                if (!hasLiked) {
+                if (supportable && signedIn && supportReady && !hasLiked) {
                   e.currentTarget.style.borderColor = '#e2e8f0';
                   e.currentTarget.style.color = '#64748b';
                   e.currentTarget.style.background = 'white';
                 }
               }}
-              title="Upvote this issue"
+              title={
+                !supportable ? t('issueCard.support_unavailable')
+                  : !signedIn ? t('issueCard.support_signin')
+                  : hasLiked ? t('issueCard.unsupport_title') : t('issueCard.support_title')
+              }
             >
               <ThumbsUp size={16} style={{ fill: hasLiked ? '#2563eb' : 'none' }} />
-              <span>{likes}</span>
+              <span>{hasLiked ? t('issueCard.supported') : t('issueCard.support')}</span>
+              <span data-testid="support-count">{likes}</span>
             </button>
 
             {/* Comment toggle */}
@@ -411,7 +502,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                 onMouseLeave={(e) => { e.currentTarget.style.background = '#8b5cf6'; }}
               >
                 <Video size={16} />
-                <span>Call</span>
+                <span>{t('forum.call')}</span>
               </button>
 
               {localIssue.status !== 'resolved' && (
@@ -428,12 +519,25 @@ export default function IssueCard({ issue }: IssueCardProps) {
                   onMouseLeave={(e) => { e.currentTarget.style.background = '#10b981'; }}
                 >
                   <CheckCircle size={16} />
-                  <span>Resolve</span>
+                  <span>{t('forum.resolve')}</span>
                 </button>
               )}
             </div>
           )}
         </div>
+
+        {/* Why the support button may be unavailable */}
+        {(!supportable || !signedIn || supportError) && (
+          <p role="status" style={{ marginTop: 10, fontSize: '0.78rem', color: supportError ? '#b91c1c' : '#64748b', lineHeight: 1.5 }}>
+            {!supportable
+              ? t('issueCard.support_unavailable')
+              : !signedIn
+                ? <>{t('issueCard.support_signin')} <Link href="/login" style={{ color: '#2563eb', fontWeight: 600 }}>{t('common.sign_in')}</Link></>
+                : <>{supportError}{!supportReady && (
+                    <> <button type="button" onClick={retrySupportLoad} style={{ color: '#2563eb', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>{t('common.retry')}</button></>
+                  )}</>}
+          </p>
+        )}
       </div>
 
       {/* ── Comments Section ── */}
@@ -446,12 +550,27 @@ export default function IssueCard({ issue }: IssueCardProps) {
             maxHeight: 280, overflowY: 'auto', marginBottom: 16,
             display: 'flex', flexDirection: 'column', gap: 10,
           }}>
-            {comments.length === 0 ? (
+            {commentsState === 'loading' || commentsState === 'idle' ? (
+              <p role="status" style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.85rem', padding: '24px 0' }}>
+                {t('issueCard.comments_loading')}
+              </p>
+            ) : commentsState === 'error' ? (
+              <div role="alert" style={{ textAlign: 'center', color: '#b91c1c', fontSize: '0.85rem', padding: '24px 0' }}>
+                <p>{t('issueCard.comments_error')}</p>
+                <button
+                  type="button"
+                  onClick={fetchComments}
+                  style={{ marginTop: 8, padding: '6px 14px', borderRadius: 8, border: '1px solid #fecaca', background: 'white', color: '#b91c1c', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {t('common.retry')}
+                </button>
+              </div>
+            ) : comments.length === 0 ? (
               <p style={{
                 textAlign: 'center', color: '#94a3b8', fontSize: '0.85rem',
                 padding: '24px 0',
               }}>
-                No comments yet. Be the first to share your thoughts!
+                {t('issueCard.comments_empty')}
               </p>
             ) : (
               comments.map((c) => (
@@ -478,6 +597,12 @@ export default function IssueCard({ issue }: IssueCardProps) {
           </div>
 
           {/* Comment input */}
+          {!signedIn ? (
+            <p role="status" style={{ fontSize: '0.85rem', color: '#64748b', textAlign: 'center' }}>
+              {t('issueCard.comment_signin')}{' '}
+              <Link href="/login" style={{ color: '#2563eb', fontWeight: 600 }}>{t('common.sign_in')}</Link>
+            </p>
+          ) : (
           <form onSubmit={handleCommentSubmit} style={{
             display: 'flex', gap: 10, alignItems: 'center',
           }}>
@@ -485,7 +610,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               type="text"
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
-              placeholder="Write a comment..."
+              placeholder={t('issueCard.comment_placeholder')}
               disabled={isSubmitting}
               style={{
                 flex: 1, padding: '10px 16px', borderRadius: 24,
@@ -512,6 +637,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               <Send size={16} />
             </button>
           </form>
+          )}
         </div>
       )}
 
@@ -544,16 +670,10 @@ export default function IssueCard({ issue }: IssueCardProps) {
                   onClick={() => {
                     const input = document.createElement('input');
                     input.type = 'file';
-                    input.accept = 'image/*';
+                    input.accept = IMAGE_INPUT_ACCEPT;
                     input.onchange = (e: any) => {
                       const file = e.target.files[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          setAfterPhotoUrl(ev.target?.result as string);
-                        };
-                        reader.readAsDataURL(file);
-                      }
+                      if (file) chooseAfterPhoto(file);
                     };
                     input.click();
                   }}
@@ -564,13 +684,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                     e.currentTarget.style.borderColor = '#d1d5db';
                     e.currentTarget.style.background = '#f9fafb';
                     const file = e.dataTransfer.files[0];
-                    if (file && file.type.startsWith('image/')) {
-                      const reader = new FileReader();
-                      reader.onload = (ev) => {
-                        setAfterPhotoUrl(ev.target?.result as string);
-                      };
-                      reader.readAsDataURL(file);
-                    }
+                    if (file) chooseAfterPhoto(file);
                   }}
                   style={{
                     border: '2px dashed #d1d5db', borderRadius: 12,
@@ -582,7 +696,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                   {afterPhotoUrl ? (
                     <div style={{ position: 'relative' }}>
                       <img
-                        src={afterPhotoUrl}
+                        src={safeImageSrc(afterPhotoUrl) ?? undefined}
                         alt="Resolution preview"
                         style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8 }}
                       />
@@ -611,7 +725,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                         Click to upload or drag & drop
                       </div>
                       <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>
-                        JPG, PNG, WEBP up to 10MB
+                        JPG, PNG, WEBP up to 5MB
                       </div>
                     </>
                   )}

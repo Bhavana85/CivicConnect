@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBudgetSummary, updateBudgetItem } from '@/lib/api';
+import SampleDataNotice from '@/components/SampleDataNotice';
 import toast from 'react-hot-toast';
 import {
   Chart as ChartJS,
@@ -23,15 +24,7 @@ import {
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
 
-// ── Sample budget data (Bengaluru BBMP FY 2024-25) ──────────────────────────
-const BUDGET_DATA = [
-  { id: 1, department: 'Roads & Infrastructure', allocated: 135, spent: 82.4, category: 'Infrastructure' },
-  { id: 2, department: 'Water Supply',           allocated: 50,  spent: 43.4, category: 'Utilities' },
-  { id: 3, department: 'Solid Waste',            allocated: 36,  spent: 28.6, category: 'Sanitation' },
-  { id: 4, department: 'Street Lighting',        allocated: 15,  spent: 12.0, category: 'Utilities' },
-  { id: 5, department: 'Parks & Recreation',     allocated: 17,  spent: 13.0, category: 'Amenities' },
-  { id: 6, department: 'Health & Sanitation',    allocated: 21.5, spent: 18.0, category: 'Health' },
-];
+const BUDGET_DATA: { id: number; department: string; allocated: number; spent: number; category: string }[] = [];
 
 const DEPT_COLORS = [
   '#1a4fa0', '#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444',
@@ -51,35 +44,43 @@ export default function BudgetDashboard() {
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [budgetData, setBudgetData] = useState(BUDGET_DATA);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [userRole, setUserRole] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAllocated, setEditAllocated] = useState('');
   const [editSpent, setEditSpent] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const loadBudget = useCallback(async () => {
+    try {
+      const res = await getBudgetSummary(2024);
+      const depts = res.data.departments || [];
+      setBudgetData(depts.map((d, i) => ({
+        id: i + 1,
+        department: d.department,
+        allocated: parseFloat(String(d.total_allocated)) / 10000000,
+        spent: parseFloat(String(d.total_spent)) / 10000000,
+        category: d.department,
+      })));
+    } catch {
+      // A failed request is an error, never an empty or invented budget.
+      setBudgetData([]);
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setUserRole(localStorage.getItem('cc_user_role') || '');
-    const fetchBudget = async () => {
-      try {
-        const res = await getBudgetSummary(2024);
-        const depts = res.data.departments;
-        if (depts && depts.length > 0) {
-          setBudgetData(depts.map((d: any, i: number) => ({
-            id: i + 1,
-            department: d.department,
-            allocated: parseFloat(d.total_allocated) / 10000000,
-            spent: parseFloat(d.total_spent) / 10000000,
-            category: d.department,
-          })));
-        }
-      } catch {
-        // Use fallback BUDGET_DATA
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchBudget();
-  }, []);
+    loadBudget();
+  }, [loadBudget]);
+
+  const retryBudget = () => {
+    setIsLoading(true);
+    setLoadError(false);
+    loadBudget();
+  };
 
   const isGov = userRole === 'government';
 
@@ -130,7 +131,7 @@ export default function BudgetDashboard() {
 
   const totalAllocated = filtered.reduce((s, d) => s + d.allocated, 0);
   const totalSpent     = filtered.reduce((s, d) => s + d.spent, 0);
-  const overallPct     = pct(totalSpent, totalAllocated);
+  const overallPct     = totalAllocated > 0 ? pct(totalSpent, totalAllocated) : 0;
 
   // Bar chart data
   const barData = {
@@ -230,6 +231,7 @@ export default function BudgetDashboard() {
             <BarChart2 size={28} /> {t('budget.title')}
           </h1>
           <p className="page-subtitle">{t('budget.subtitle')}</p>
+          <p className="page-subtitle">{t('budget.data_notice')}</p>
         </div>
         {isGov && (
           <span style={{
@@ -243,6 +245,22 @@ export default function BudgetDashboard() {
         )}
       </div>
 
+      {isLoading ? (
+        <div role="status" className="civic-card" style={{ padding: 32, color: 'var(--text-secondary)' }}>
+          {t('common.loading')}
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="civic-card" style={{ padding: 32, color: '#b91c1c' }}>
+          <p style={{ marginBottom: 12 }}>{t('budget.error')}</p>
+          <button type="button" className="btn-secondary" onClick={retryBudget}>{t('common.retry')}</button>
+        </div>
+      ) : budgetData.length === 0 ? (
+        <div className="civic-card" style={{ padding: 32, color: 'var(--text-secondary)' }}>
+          {t('budget.no_verified_data')}
+        </div>
+      ) : (
+      <>
+      <SampleDataNotice />
       {/* Summary Stats */}
       <div className="grid-4 animate-fade-in-up delay-100" style={{ marginBottom: 28 }}>
         {[
@@ -503,6 +521,8 @@ export default function BudgetDashboard() {
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

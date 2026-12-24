@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
 import { createReport, getReports, updateReportStatus } from '@/lib/api';
+import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '@/lib/imageValidation';
 import toast from 'react-hot-toast';
 import { MapPin, Search, Crosshair, ClipboardList, Send, Loader, CheckCircle, Clock, ThumbsUp, User, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Shield } from 'lucide-react';
 
@@ -15,8 +16,8 @@ const Popup         = dynamic(() => import('react-leaflet').then((m) => m.Popup)
 // @ts-ignore — useMapEvents is a hook, not a component; dynamic() typing mismatch is expected
 const useMapEvents  = dynamic(() => import('react-leaflet').then((m) => ({ default: m.useMapEvents })), { ssr: false }) as any;
 
-// Bengaluru center
-const BENGALURU_CENTER: [number, number] = [12.9716, 77.5946];
+// Bagalkot city center
+const BAGALKOT_CENTER: [number, number] = [16.18, 75.69];
 const DEFAULT_ZOOM = 13;
 
 const CATEGORIES = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'other'] as const;
@@ -42,7 +43,7 @@ const STATUS_STYLES: Record<string, { bg: string; color: string; label?: string 
 interface LatLng { lat: number; lng: number; }
 
 interface StoreReport {
-  id: number;
+  id: string | number;
   title: string;
   description: string;
   category: string;
@@ -79,7 +80,7 @@ export default function ReportIssue() {
   const [MapLib, setMapLib] = useState<any>(null);
   const [reports, setReports] = useState<StoreReport[]>([]);
   const [userRole, setUserRole] = useState('');
-  const [resolvingIssueId, setResolvingIssueId] = useState<number | null>(null);
+  const [resolvingIssueId, setResolvingIssueId] = useState<string | number | null>(null);
   const [afterPhotoBase64, setAfterPhotoBase64] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
@@ -116,7 +117,7 @@ export default function ReportIssue() {
     setLocating(true);
     setLocationMsg('Fetching address...');
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&email=contact@civicconnect.in`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&email=contact@civicconnect.example`);
       const data = await res.json();
       if (data && data.display_name) {
         setAddressText(data.display_name);
@@ -139,7 +140,7 @@ export default function ReportIssue() {
     setIsSearching(true);
     setLocationMsg('Searching...');
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=1&email=contact@civicconnect.in`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=1&email=contact@civicconnect.example`);
       const data = await res.json();
       if (data && data.length > 0) {
         const result = data[0];
@@ -182,6 +183,8 @@ export default function ReportIssue() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pinLocation) { setLocationMsg(t('report.selectLocation')); return; }
+    const photoError = photoBase64 ? imageValueError(photoBase64) : null;
+    if (photoError) { toast.error(photoError); return; }
     setSubmitting(true);
     try {
       await createReport({
@@ -216,25 +219,19 @@ export default function ReportIssue() {
     }
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    
-    // Check file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Photo must be less than 5MB');
-      e.target.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPhotoBase64(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+  const choosePhoto = (file: File, onReady: (value: string) => void, input?: HTMLInputElement) => {
+    readImageFile(file).then(onReady).catch((err: Error) => {
+      toast.error(err.message);
+      if (input) input.value = '';
+    });
   };
 
-  const handleStatusChange = async (id: number, newStatus: string) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) choosePhoto(file, setPhotoBase64, e.target);
+  };
+
+  const handleStatusChange = async (id: string | number, newStatus: string) => {
     const sUpper = newStatus.toUpperCase();
     if (sUpper === 'RESOLVED') {
       setResolvingIssueId(id);
@@ -251,18 +248,10 @@ export default function ReportIssue() {
 
   const handleAfterPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Photo must be less than 5MB');
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onloadend = () => setAfterPhotoBase64(reader.result as string);
-    reader.readAsDataURL(file);
+    if (file) choosePhoto(file, setAfterPhotoBase64, e.target);
   };
 
-  const confirmResolution = async (id: number) => {
+  const confirmResolution = async (id: string | number) => {
     try {
       await updateReportStatus(
         id,
@@ -312,7 +301,7 @@ export default function ReportIssue() {
 
     return (
       <MapContainer
-        center={pinLocation ? [pinLocation.lat, pinLocation.lng] : BENGALURU_CENTER}
+        center={pinLocation ? [pinLocation.lat, pinLocation.lng] : BAGALKOT_CENTER}
         zoom={DEFAULT_ZOOM}
         style={{ height: '100%', width: '100%' }}
       >
@@ -466,7 +455,7 @@ export default function ReportIssue() {
 
                 return (
                   <MapContainer
-                    center={pinLocation ? [pinLocation.lat, pinLocation.lng] : BENGALURU_CENTER}
+                    center={pinLocation ? [pinLocation.lat, pinLocation.lng] : BAGALKOT_CENTER}
                     zoom={DEFAULT_ZOOM}
                     style={{ height: '100%', width: '100%' }}
                   >
@@ -538,6 +527,10 @@ export default function ReportIssue() {
               {locationMsg}
             </div>
           )}
+          {/* contact@civicconnect.example is a demo address sent to OpenStreetMap Nominatim; replace it before production. */}
+          <p style={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 1000, margin: 0, background: 'rgba(255,255,255,0.92)', color: '#475569', fontSize: '0.7rem', padding: '3px 8px', borderRadius: 6 }}>
+            {t('common.geocoder_demo_note')}
+          </p>
         </div>
 
         {/* Form Panel */}
@@ -606,16 +599,10 @@ export default function ReportIssue() {
               onClick={() => {
                 const input = document.createElement('input');
                 input.type = 'file';
-                input.accept = 'image/*';
+                input.accept = IMAGE_INPUT_ACCEPT;
                 input.onchange = (e: any) => {
                   const file = e.target.files[0];
-                  if (file) {
-                    const reader = new FileReader();
-                    reader.onload = (ev) => {
-                      setPhotoBase64(ev.target?.result as string);
-                    };
-                    reader.readAsDataURL(file);
-                  }
+                  if (file) choosePhoto(file, setPhotoBase64);
                 };
                 input.click();
               }}
@@ -626,13 +613,7 @@ export default function ReportIssue() {
                 e.currentTarget.style.borderColor = '#cbd5e1';
                 e.currentTarget.style.background = '#f8fafc';
                 const file = e.dataTransfer.files[0];
-                if (file && file.type.startsWith('image/')) {
-                  const reader = new FileReader();
-                  reader.onload = (ev) => {
-                    setPhotoBase64(ev.target?.result as string);
-                  };
-                  reader.readAsDataURL(file);
-                }
+                if (file) choosePhoto(file, setPhotoBase64);
               }}
               style={{
                 border: '2px dashed #cbd5e1', borderRadius: 12,
@@ -645,7 +626,7 @@ export default function ReportIssue() {
               {photoBase64 ? (
                 <div style={{ position: 'relative' }}>
                   <img
-                    src={photoBase64}
+                    src={safeImageSrc(photoBase64) ?? undefined}
                     alt="Before preview"
                     style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 8 }}
                   />
@@ -674,7 +655,7 @@ export default function ReportIssue() {
                     Click to upload or drag & drop the 'Before' photo
                   </div>
                   <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>
-                    JPG, PNG, WEBP up to 10MB
+                    JPG, PNG, WEBP up to 5MB
                   </div>
                 </>
               )}
@@ -801,7 +782,7 @@ export default function ReportIssue() {
                     resolvingIssueId === r.id ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #cbd5e1' }}>
                         <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>Upload proof of resolution:</div>
-                        <input type="file" accept="image/*" onChange={handleAfterPhotoUpload} style={{ fontSize: '0.8rem' }} />
+                        <input type="file" accept={IMAGE_INPUT_ACCEPT} onChange={handleAfterPhotoUpload} style={{ fontSize: '0.8rem' }} />
                         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                           <button onClick={() => confirmResolution(r.id)} className="btn-primary" style={{ padding: '4px 12px', fontSize: '0.75rem', borderRadius: 4 }}>
                             Confirm
@@ -863,18 +844,18 @@ export default function ReportIssue() {
                   )}
 
                   {/* Photo display */}
-                  {r.photo_url && (
+                  {safeImageSrc(r.photo_url) && (
                     <div style={{
                       marginBottom: 14, borderRadius: 10, overflow: 'hidden',
                       border: '1px solid #e2e8f0', display: 'flex', gap: 8
                     }}>
                       <div style={{ flex: 1, position: 'relative' }}>
-                        <img src={r.photo_url} alt="Before" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
-                        {r.after_photo_url && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>Before</div>}
+                        <img src={safeImageSrc(r.photo_url) ?? undefined} alt="Before" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
+                        {safeImageSrc(r.after_photo_url) && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>Before</div>}
                       </div>
-                      {r.after_photo_url && (
+                      {safeImageSrc(r.after_photo_url) && (
                         <div style={{ flex: 1, position: 'relative' }}>
-                          <img src={r.after_photo_url} alt="After" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
+                          <img src={safeImageSrc(r.after_photo_url) ?? undefined} alt="After" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
                           <div style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>After</div>
                         </div>
                       )}
