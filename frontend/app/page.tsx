@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import Navbar from '@/components/Navbar';
 import GovernmentDashboard from '@/components/GovernmentDashboard';
+import { SHOW_HUB, SHOW_HOME_STATS } from '@/lib/features';
 import {
   getCurrentUser,
   VALID_WORKFLOW_STATUSES,
@@ -216,23 +217,25 @@ export default function Home() {
         </section>
 
         {/* Stats Bar */}
-        <section style={{ background: 'white', borderBottom: '1px solid #e2e8f0' }}>
-          <div className="page-container">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 0 }}>
-              {STATS.map((s, i) => (
-                <div key={s.label} className="animate-fade-in-up" style={{
-                  padding: '24px', textAlign: 'center',
-                  borderRight: i < 2 ? '1px solid #e2e8f0' : 'none',
-                  animationDelay: `${i * 100}ms`,
-                }}>
-                  <div className="icon-float" style={{ fontSize: '1.4rem', marginBottom: 4 }}>{s.icon}</div>
-                  <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#1a4fa0' }}>{s.value}</div>
-                  <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 4 }}>{s.label}</div>
-                </div>
-              ))}
+        {SHOW_HOME_STATS && (
+          <section style={{ background: 'white', borderBottom: '1px solid #e2e8f0' }}>
+            <div className="page-container">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 0 }}>
+                {STATS.map((s, i) => (
+                  <div key={s.label} className="animate-fade-in-up" style={{
+                    padding: '24px', textAlign: 'center',
+                    borderRight: i < 2 ? '1px solid #e2e8f0' : 'none',
+                    animationDelay: `${i * 100}ms`,
+                  }}>
+                    <div className="icon-float" style={{ fontSize: '1.4rem', marginBottom: 4 }}>{s.icon}</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#1a4fa0' }}>{s.value}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 4 }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Feature Cards — GSAP ScrollTrigger Parallax */}
         <section
@@ -337,7 +340,7 @@ export default function Home() {
                 <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.95rem' }}>{t('home.about_city')}</p>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 640, margin: '0 auto' }}>
-                {FEATURES.filter(f => !(userRole === 'government' && f.href === '/report')).map((f, i) => (
+                {FEATURES.filter(f => (SHOW_HUB || f.href !== '/hub') && !(userRole === 'government' && f.href === '/report')).map((f, i) => (
                   <Link
                     key={f.href}
                     href={f.href}
@@ -639,19 +642,21 @@ function LoggedOutLanding({ router, t }: { router: any; t: any }) {
           </p>
 
           {/* Stats */}
-          <div style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 48 }}>
-            {STATS.map(s => (
-              <div key={s.label} className="hover-float" style={{
-                background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(16px)',
-                borderRadius: 14, padding: '16px 24px',
-                border: '1px solid rgba(255,255,255,0.18)', textAlign: 'center', minWidth: 120,
-              }}>
-                <div style={{ fontSize: '1.3rem', marginBottom: 4 }}>{s.icon}</div>
-                <div style={{ fontWeight: 900, fontSize: '1.5rem', lineHeight: 1 }}>{s.value}</div>
-                <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: 4 }}>{t(s.label)}</div>
-              </div>
-            ))}
-          </div>
+          {SHOW_HOME_STATS && (
+            <div style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 48 }}>
+              {STATS.map(s => (
+                <div key={s.label} className="hover-float" style={{
+                  background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(16px)',
+                  borderRadius: 14, padding: '16px 24px',
+                  border: '1px solid rgba(255,255,255,0.18)', textAlign: 'center', minWidth: 120,
+                }}>
+                  <div style={{ fontSize: '1.3rem', marginBottom: 4 }}>{s.icon}</div>
+                  <div style={{ fontWeight: 900, fontSize: '1.5rem', lineHeight: 1 }}>{s.value}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: 4 }}>{t(s.label)}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* CTA */}
           <button

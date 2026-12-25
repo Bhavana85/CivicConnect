@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { SHOW_HUB } from '@/lib/features';
 import LanguageSwitcher from './LanguageSwitcher';
 import { getCurrentUser, logout } from '../lib/api';
 import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList, User, ChevronDown } from 'lucide-react';
@@ -49,6 +50,7 @@ export default function Navbar() {
   useEffect(() => { setMoreOpen(false); setMenuOpen(false); }, [pathname]);
 
   const links = NAV_LINKS.filter((link) => {
+    if (link.href === '/hub' && !SHOW_HUB) return false;
     if (link.hideForGov && userRole === 'government') return false;
     if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
     if (link.citizenOnly && userRole !== 'citizen') return false;
