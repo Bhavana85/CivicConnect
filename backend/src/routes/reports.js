@@ -16,6 +16,9 @@ const { idParam, textError, firstError, wholeNumber, pagination, staffTextLimits
 
 const router = express.Router();
 
+const PUBLIC_COORDINATE_DECIMALS = 3;
+const roundCoordinate = (value) => Number(Number(value).toFixed(PUBLIC_COORDINATE_DECIMALS));
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isValidUuid(value) {
@@ -47,6 +50,20 @@ function toVisibleReport(report, user) {
   if (isStaff(user)) return report;
   const { user_id, reporter_name, assigned_to, resolved_by, ...publicFields } = report;
   return isOwner(report, user) ? { ...publicFields, assigned_to } : publicFields;
+}
+
+// Signed-out visitors see only an approximate place: coordinates rounded to 3 decimals
+// (about 110 m), no address text, and not the raw `location` column that `SELECT r.*`
+// would otherwise carry (it holds the exact point). Signed-in users keep exact values.
+// None of the list filters (status, category, ward, priority, sort) take a place, so
+// they cannot be used to narrow down a location.
+function withApproximateLocation(report, user) {
+  if (user) return report;
+  const { address_text, location, ...rest } = report;
+  const rounded = { ...rest, location_approximate: true };
+  if (rest.lat !== undefined && rest.lat !== null) rounded.lat = roundCoordinate(rest.lat);
+  if (rest.lng !== undefined && rest.lng !== null) rounded.lng = roundCoordinate(rest.lng);
+  return rounded;
 }
 
 function toVisibleHistory(entry, report, user) {
@@ -125,7 +142,7 @@ router.get('/', optionalAuth, async (req, res) => {
       }
 
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => withoutInlineImages(toVisibleReport(r, req.user)));
+      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => withoutInlineImages(withApproximateLocation(toVisibleReport(r, req.user), req.user)));
       return res.json({ reports: pageOfReports, total: reports.length, page: parseInt(page), limit: parseInt(limit) });
     }
 
@@ -167,7 +184,7 @@ router.get('/', optionalAuth, async (req, res) => {
     );
     const countResult = await db.query(`SELECT COUNT(*) FROM reports ${where}`, values);
     res.json({
-      reports: result.rows.map(r => toVisibleReport(r, req.user)),
+      reports: result.rows.map(r => withApproximateLocation(toVisibleReport(r, req.user), req.user)),
       total: parseInt(countResult.rows[0]?.count || 0),
       page: parseInt(page),
       limit: parseInt(limit),
@@ -183,9 +200,6 @@ router.get('/', optionalAuth, async (req, res) => {
 // address text. The distance and the radius filter are measured to that rounded point, so
 // repeated queries cannot be used to work out the exact location. Signed-in users see
 // exact coordinates, as in the normal complaint list.
-const PUBLIC_COORDINATE_DECIMALS = 3;
-const roundCoordinate = (value) => Number(Number(value).toFixed(PUBLIC_COORDINATE_DECIMALS));
-
 router.get('/nearby', optionalAuth, async (req, res) => {
   if (!req.query.lat || !req.query.lng) return res.status(400).json({ error: 'lat and lng are required.' });
   const latitude = Number(req.query.lat);
@@ -481,7 +495,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
         .filter(h => h.report_id == req.params.id)
         .sort((a, b) => new Date(a.changed_at) - new Date(b.changed_at))
         .map(h => toVisibleHistory(h, report, req.user));
-      return res.json({ report: { ...toVisibleReport(report, req.user), status_history: history } });
+      return res.json({ report: { ...withApproximateLocation(toVisibleReport(report, req.user), req.user), status_history: history } });
     }
     const result = await db.query(
       `SELECT r.*, ST_Y(r.location::geometry) AS lat, ST_X(r.location::geometry) AS lng, u.full_name AS reporter_name
@@ -498,7 +512,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     );
 
     const report = {
-      ...toVisibleReport(result.rows[0], req.user),
+      ...withApproximateLocation(toVisibleReport(result.rows[0], req.user), req.user),
       status: normalizeStatus(result.rows[0].status),
       status_history: historyResult.rows.map(h => toVisibleHistory(h, result.rows[0], req.user)),
     };

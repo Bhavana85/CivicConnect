@@ -143,6 +143,8 @@ export interface Report {
   lat: number;
   lng: number;
   address_text: string;
+  /** True when the server hid the exact place (signed-out visitors). */
+  location_approximate?: boolean;
   ward_number: number | null;
   status: ReportStatus | string;
   priority?: ComplaintPriority | string;
@@ -622,9 +624,11 @@ export async function getForumReplies(id: string | number) {
   return { data: await apiRequest<{ replies: ForumPost[] }>(`/api/forum/${enc(id)}/replies`) };
 }
 
-// Upvoting is intentionally absent: it needs database migration 011 (one vote per
-// user). Until that is applied the forum page shows a disabled button, and no
-// vote is stored locally.
+// One upvote per user per post (migration 011). The server answers 409 when this
+// user has already upvoted; nothing is stored locally.
+export async function upvoteForumPost(id: string | number) {
+  return { data: await apiRequest<{ id: string | number; upvotes: number }>(`/api/forum/${enc(id)}/upvote`, { method: 'POST' }) };
+}
 
 // ── Alerts ──────────────────────────────────────────────────────────────────
 export async function getAlerts(ward?: number) {

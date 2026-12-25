@@ -150,6 +150,7 @@ export default function VerifyEmailPage() {
                 {sent ? t('verifyEmail.resend') : t('verifyEmail.send')}
               </button>
               {wait > 0 && <p style={{ fontSize: '0.8rem', color: '#64748b' }}>{t('verifyEmail.wait', { seconds: wait })}</p>}
+              <p style={{ fontSize: '0.8rem', color: '#64748b' }}>{t('verifyEmail.no_code_hint')}</p>
 
               <form onSubmit={handleVerify} style={{ marginTop: 20 }}>
                 <label className="form-label" htmlFor="email-code">{t('verifyEmail.code_label')}</label>

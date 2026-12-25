@@ -614,6 +614,45 @@ test('a failed notice looks the same as a failed code', async () => {
   assert.equal(fresh, null);
 });
 
+test('new and existing emails get identical answers when the cap is reached, email is not set up, or sending fails', async () => {
+  const wire = async (response) => JSON.stringify({
+    status: response.status,
+    body: await response.text(),
+    type: response.headers.get('content-type'),
+    retry: response.headers.get('retry-after'),
+  });
+  const pair = async () => {
+    ageRows(CITIZEN, 2 * 60 * 60 * 1000);
+    const forNew = await post('/api/auth/register', { body: account() });
+    const forExisting = await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) });
+    return [await wire(forNew), await wire(forExisting), forNew.status];
+  };
+
+  // 1. daily cap reached
+  emailSender.useSender(fakeSender());
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const used = (db.store.email_codes || []).filter((r) => new Date(r.created_at) >= today).length;
+  process.env.EMAIL_DAILY_CAP = String(Math.max(used, 1));
+  let [a, b, status] = await pair();
+  assert.equal(status, 503);
+  assert.equal(a, b, 'daily cap');
+  process.env.EMAIL_DAILY_CAP = '100000';
+
+  // 2. email not set up
+  emailSender.useSender(fakeSender({ configured: false }));
+  [a, b, status] = await pair();
+  assert.equal(status, 503);
+  assert.equal(a, b, 'not set up');
+
+  // 3. send refused, 4. send uncertain (timeout)
+  for (const failure of [new EmailSendError('REJECTED', 'refused'), new EmailSendError('FAILED', 'timeout', { maybeDelivered: true })]) {
+    emailSender.useSender(fakeSender({ failWith: failure }));
+    [a, b, status] = await pair();
+    assert.equal(status, 502);
+    assert.equal(a, b, failure.code);
+  }
+});
+
 // ── The code is keyed with EMAIL_CODE_SECRET ─────────────────────────────────
 
 test('only a keyed hash is stored, and it depends on EMAIL_CODE_SECRET', async () => {

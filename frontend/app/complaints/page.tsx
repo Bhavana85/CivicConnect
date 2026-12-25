@@ -780,7 +780,7 @@ export default function ComplaintsPage() {
                           <Calendar size={13} color="#94a3b8" /> {timeAgo(c.created_at)}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <MapPin size={13} color="#94a3b8" /> {c.address_text?.split(',')[0] || t('home.location').split(',')[0]}
+                          <MapPin size={13} color="#94a3b8" /> {c.location_approximate ? t('common.approximate_location') : (c.address_text?.split(',')[0] || t('home.location').split(',')[0])}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4, textTransform: 'capitalize' }}>
                           <Building size={13} color="#94a3b8" /> {c.category?.replace('_', ' ')}
@@ -1294,7 +1294,7 @@ export default function ComplaintsPage() {
                         >
                           <MapPin size={15} color="#2563eb" style={{ marginTop: 2, flexShrink: 0 }} />
                           <div style={{ fontSize: '0.82rem', color: '#475569' }}>
-                            {c.address_text || 'Location coordinates recorded on municipal map'}
+                            {c.location_approximate ? t('common.approximate_location') : (c.address_text || 'Location coordinates recorded on municipal map')}
                           </div>
                         </div>
 

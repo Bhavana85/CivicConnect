@@ -55,6 +55,7 @@ interface StoreReport {
   lat: number;
   lng: number;
   address_text: string;
+  location_approximate?: boolean;
   address?: string;
   ward_number: number | null;
   upvotes: number;
@@ -339,7 +340,7 @@ export default function ReportIssue() {
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>
                   {CATEGORY_ICONS[r.category]} {r.title}
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: 6 }}>{r.address_text || r.address || ''}</div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: 6 }}>{r.location_approximate ? t('common.approximate_location') : (r.address_text || r.address || '')}</div>
                 <span
                   style={{
                     padding: '2px 8px',
@@ -494,7 +495,7 @@ export default function ReportIssue() {
                               {CATEGORY_ICONS[r.category] || <MapPin size={14} />} {r.title}
                             </div>
                             <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: 6 }}>
-                              {r.address_text || 'Location reported'}
+                              {r.location_approximate ? t('common.approximate_location') : (r.address_text || 'Location reported')}
                             </div>
                             <span
                               style={{
@@ -901,7 +902,7 @@ export default function ReportIssue() {
                     fontSize: '0.78rem', color: 'var(--text-muted)',
                   }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <MapPin size={12} /> {r.address_text || `${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}`}
+                      <MapPin size={12} /> {r.location_approximate ? t('common.approximate_location') : (r.address_text || `${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}`)}
                     </span>
                     {r.reporter_name && (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

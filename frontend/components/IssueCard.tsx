@@ -59,6 +59,7 @@ interface IssueCardProps {
     status: string;
     priority?: string;
     address_text: string;
+    location_approximate?: boolean;
     photo_url: string;
     after_photo_url?: string;
     upvotes: number;
@@ -335,7 +336,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               fontSize: '0.8rem', color: '#64748b',
             }}>
               <MapPin size={14} style={{ color: '#94a3b8' }} />
-              {localIssue.address_text || 'Location not provided'}
+              {localIssue.location_approximate ? t('common.approximate_location') : (localIssue.address_text || 'Location not provided')}
             </span>
             {localIssue.reporter_name && (
               <span style={{

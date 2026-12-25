@@ -9,7 +9,7 @@ import { isTooLong } from '@/lib/limits';
 import { useTranslation } from 'react-i18next';
 import IssueCard from '@/components/IssueCard';
 import ProfileSetup from '@/components/ProfileSetup';
-import { getReports, getForumPosts, createForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
+import { getReports, getForumPosts, createForumPost, upvoteForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import toast from 'react-hot-toast';
 import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Users, Hash, ArrowRight, Video } from 'lucide-react';
@@ -43,6 +43,8 @@ export default function ForumPage() {
   const [replies, setReplies] = useState<Record<string, any[]>>({});
   const [replyTexts, setReplyTexts] = useState<Record<string, string>>({});
   const [replySubmitting, setReplySubmitting] = useState<string | null>(null);
+  const [upvoteBusy, setUpvoteBusy] = useState<string | null>(null);
+  const [upvotedPosts, setUpvotedPosts] = useState<Set<string>>(new Set());
   const [showCommunityGate, setShowCommunityGate] = useState(false);
   const [communityInput, setCommunityInput] = useState('');
   const signedIn = hasSessionHint && !sessionLost;
@@ -164,6 +166,30 @@ export default function ForumPage() {
       toast.error(t('limits.rate_limited'));
     } else {
       toast.error(t(fallbackKey));
+    }
+  };
+
+  // One upvote per user. The server is the only judge: 409 means this user already
+  // upvoted, so the count is left alone and the button just shows the voted state.
+  const handleUpvote = async (postId: string) => {
+    if (upvoteBusy || upvotedPosts.has(postId)) return;
+    setUpvoteBusy(postId);
+    try {
+      const { data } = await upvoteForumPost(postId);
+      setForumPosts(prev => prev.map(p => (String(p.id) === postId ? { ...p, upvotes: data.upvotes } : p)));
+      setUpvotedPosts(prev => new Set(prev).add(postId));
+    } catch (err) {
+      if (apiErrorStatus(err) === 409) {
+        setUpvotedPosts(prev => new Set(prev).add(postId));
+        toast(t('forum.already_upvoted'));
+      } else if (isUnauthorizedError(err)) {
+        setSessionLost(true);
+        toast.error(t('forum.signin_to_upvote'));
+      } else {
+        explainPostFailure(err, 'forum.upvote_error');
+      }
+    } finally {
+      setUpvoteBusy(null);
     }
   };
 
@@ -550,9 +576,6 @@ export default function ForumPage() {
         ) : (
           /* ── Discussions Feed ── */
           <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <p role="note" style={{ fontSize: '0.8rem', color: '#64748b', margin: 0 }}>
-              {t('forum.upvote_unavailable')}
-            </p>
             {!signedIn && (
               <p role="status" style={{ fontSize: '0.85rem', color: '#475569', margin: 0 }}>
                 {t('forum.signin_to_post')}{' '}
@@ -671,17 +694,20 @@ export default function ForumPage() {
                   }}>
                     {/* Left actions */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      {/* Upvote is disabled until the one-vote-per-user migration is applied */}
                       <button
                         type="button"
-                        disabled
-                        aria-disabled="true"
-                        title={t('forum.upvote_unavailable')}
+                        onClick={() => handleUpvote(String(post.id))}
+                        disabled={upvoteBusy === String(post.id)}
+                        aria-pressed={upvotedPosts.has(String(post.id))}
+                        aria-label={upvotedPosts.has(String(post.id)) ? t('forum.upvoted') : t('forum.upvote')}
+                        title={upvotedPosts.has(String(post.id)) ? t('forum.upvoted') : t('forum.upvote')}
                         style={{
                           display: 'flex', alignItems: 'center', gap: 7,
                           padding: '9px 18px', borderRadius: 10,
-                          border: '1.5px solid #e2e8f0', background: '#f8fafc',
-                          color: '#94a3b8', cursor: 'not-allowed', opacity: 0.8,
+                          border: upvotedPosts.has(String(post.id)) ? '1.5px solid #2563eb' : '1.5px solid #e2e8f0',
+                          background: upvotedPosts.has(String(post.id)) ? '#eff6ff' : 'white',
+                          color: upvotedPosts.has(String(post.id)) ? '#2563eb' : '#64748b',
+                          cursor: upvoteBusy === String(post.id) ? 'wait' : 'pointer',
                           fontSize: '0.84rem', fontWeight: 600,
                         }}
                       >

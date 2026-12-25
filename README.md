@@ -216,6 +216,8 @@ In EmailJS, connect the sending Gmail account as the email service (its address 
 
 Sign-up never signs anyone in. The new account must be confirmed with the emailed code **and its password** on `/verify-email`. Signing up again with the email of an account that was never verified replaces that account (old codes cancelled, old sessions ended); an existing, verified, government or admin account is never changed, and its owner gets a notice email instead. EmailJS allows 1 request per second (the backend queues sends) and the free plan allows 200 emails a month, so the site sends at most `EMAIL_DAILY_CAP` (default 6) a day. If EmailJS is not set up or a send fails, citizens see a clear error and stay unverified; verification is never skipped. Migration `012_email_verification.sql` must be applied before starting this version of the API on an existing database.
 
+**Existing demo database.** `database/maintenance/check_demo_schema.sql` is a read-only check that lists any table, column, extension or privilege the backend needs but the database lacks (`psql -U civicconnect_demo_app -d civicconnect_demo -f database/maintenance/check_demo_schema.sql`). `database/maintenance/apply_012_demo.ps1` applies 012 one reviewed step at a time (backup, check the backup, apply, grants, mark demo citizens verified, check, rollback); read its header first. It prompts for the postgres password and never stores it.
+
 ### 4. Install Dependencies & Start Backend
 
 ```bash

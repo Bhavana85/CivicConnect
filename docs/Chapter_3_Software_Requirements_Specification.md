@@ -1097,7 +1097,7 @@ The following table links each group of requirements to the design element that 
 
 | Method | Path | Authorisation | Purpose |
 |--------|------|---------------|---------|
-| POST | `/api/auth/register` | None | Register an account; returns the account and a session token |
+| POST | `/api/auth/register` | None | Start a sign-up. Returns 202 with the same generic message whether or not the email can be used, and does not sign anyone in or set a session. A 6-digit code is emailed; the account is confirmed with that code and its password at `/api/auth/email/verify`, which then signs the person in |
 | POST | `/api/auth/login` | None | Authenticate; returns the account and a session token |
 | POST | `/api/auth/request-otp` | None, rate limited to 3 per 15 minutes per address | Request a resident verification code |
 | POST | `/api/auth/verify-otp` | None | Submit a code; on success sets verification and returns a refreshed token |
@@ -1106,10 +1106,10 @@ The following table links each group of requirements to the design element that 
 
 | Method | Path | Authorisation | Purpose |
 |--------|------|---------------|---------|
-| GET | `/api/reports` | None | List complaints, filtered by status, category, ward, priority, department, and sorted by date, priority, or support; paginated |
-| GET | `/api/reports/stats` | None | Total, per-status, and per-priority counts |
-| GET | `/api/reports/nearby` | None | Complaints within a radius of a position, with distance |
-| GET | `/api/reports/:id` | None | One complaint with its audit trail and the requesting user's support state |
+| GET | `/api/reports` | None (signed-out visitors see an approximate location) | List complaints, filtered by status, category, ward, priority, and sorted by date or priority; paginated. No filter takes a place, so none can narrow down a location. Signed-out visitors receive coordinates rounded to 3 decimals, no `address_text`, and `location_approximate: true`; signed-in users and staff receive exact values |
+| GET | `/api/reports/stats` | Signed in, permission `analytics.view` (government and admin only) | Total, per-status, and per-priority counts. Signed-out requests receive 401 and citizens receive 403 |
+| GET | `/api/reports/nearby` | None for public complaints (signed-out visitors see an approximate location) | Complaints within a radius of a position, with distance. Signed-out visitors receive coordinates rounded to 3 decimals (about 110 m) and no `address_text`, and the distance and the radius test are measured to that rounded point; signed-in users receive exact coordinates and the address |
+| GET | `/api/reports/:id` | None for public complaints (signed-out visitors see an approximate location) | One complaint with its audit trail. Signed-out visitors receive rounded coordinates, no `address_text` and no raw location column; signed-in users and staff receive exact values |
 | GET | `/api/reports/:id/history` | None | The audit trail of one complaint |
 | POST | `/api/reports` | Any authenticated | Create a complaint |
 | PATCH | `/api/reports/:id/status` | Administrator or ward officer | Advance the status, with an optional remark, assignee, department, after-photograph, and resolution description |
