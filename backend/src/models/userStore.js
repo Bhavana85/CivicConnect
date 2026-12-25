@@ -126,6 +126,32 @@ async function bumpTokenVersion(id) {
   await db.query('UPDATE users SET token_version = token_version + 1 WHERE id = $1', [id]);
 }
 
+/**
+ * Sets a new password after a successful email-code reset. It ends every session (token_version),
+ * and marks the email as verified, since the person has just proved they can read it. The
+ * conditions are in the statement itself, so a government or admin account, a deactivated one
+ * or a never-verified sign-up can never be changed here. Returns the updated row, or null.
+ */
+async function resetCitizenPassword(id, passwordHash) {
+  if (db.isInMemory) {
+    const user = db.store.users.find((u) => u.id === id);
+    if (!user || user.role !== 'citizen' || user.is_active === false || user.signup_pending === true) return null;
+    user.password_hash = passwordHash;
+    user.token_version += 1;
+    if (!user.email_verified_at) user.email_verified_at = new Date().toISOString();
+    return user;
+  }
+  const result = await db.query(
+    `UPDATE users
+     SET password_hash = $2, token_version = token_version + 1,
+         email_verified_at = COALESCE(email_verified_at, NOW())
+     WHERE id = $1 AND role = 'citizen' AND is_active = TRUE AND signup_pending = FALSE
+     RETURNING ${USER_COLUMNS}`,
+    [id, passwordHash],
+  );
+  return result.rows[0] || null;
+}
+
 // ── Residency OTP ────────────────────────────────────────────────────────────
 
 async function saveOtp(userId, otpHash, expiresAt) {
@@ -211,6 +237,7 @@ module.exports = {
   isReplaceableSignup,
   replaceSignup,
   bumpTokenVersion,
+  resetCitizenPassword,
   saveOtp,
   clearOtp,
   claimOtpAttempt,

@@ -216,6 +216,8 @@ In EmailJS, connect the sending Gmail account as the email service (its address 
 
 Sign-up never signs anyone in. The new account must be confirmed with the emailed code **and its password** on `/verify-email`. Signing up again with the email of an account that was never verified replaces that account (old codes cancelled, old sessions ended); an existing, verified, government or admin account is never changed, and its owner gets a notice email instead. EmailJS allows 1 request per second (the backend queues sends) and the free plan allows 200 emails a month, so the site sends at most `EMAIL_DAILY_CAP` (default 6) a day. If EmailJS is not set up or a send fails, citizens see a clear error and stay unverified; verification is never skipped. Migration `012_email_verification.sql` must be applied before starting this version of the API on an existing database.
 
+**Forgot password** (`/forgot-password`, linked from the citizen sign-in). It uses the same emailed-code system with its own purpose, so it needs migration `013_password_reset_codes.sql` on an existing database. The reply to "send code" is identical for every address, so it cannot be used to find out who has an account. Only active, confirmed citizen accounts are emailed a code (valid 10 minutes, usable once, 5 guesses): officer and administrator accounts, deactivated accounts and sign-ups that never confirmed their email get the same reply and no email. A successful reset signs out every old session, marks the email verified, sends a "your password was changed" email (best effort) and does not sign the person in. Reset emails have their own cap, `EMAIL_RESET_DAILY_CAP` (default 10 a day, site-wide, also counted in `EMAIL_DAILY_CAP`), and at most 3 per account per day. Send failures are never shown to the person asking; they are logged with an error code only. `database/maintenance/apply_013_demo.ps1` applies 013 to an existing database one reviewed step at a time.
+
 **Existing demo database.** `database/maintenance/check_demo_schema.sql` is a read-only check that lists any table, column, extension or privilege the backend needs but the database lacks (`psql -U civicconnect_demo_app -d civicconnect_demo -f database/maintenance/check_demo_schema.sql`). `database/maintenance/apply_012_demo.ps1` applies 012 one reviewed step at a time (backup, check the backup, apply, grants, mark demo citizens verified, check, rollback); read its header first. It prompts for the postgres password and never stores it.
 
 ### 4. Install Dependencies & Start Backend
@@ -317,6 +319,8 @@ CivicConnect/
 | `POST` | `/api/auth/login` | Login & receive JWT |
 | `POST` | `/api/auth/email/send-code` | Email a verification code to the signed-in citizen |
 | `POST` | `/api/auth/email/verify` | Confirm the emailed 6-digit code |
+| `POST` | `/api/auth/password/forgot` | Forgot password: emails a reset code (same answer for every address) |
+| `POST` | `/api/auth/password/reset` | Set a new password with the emailed code; signs out every old session |
 | `GET` | `/api/auth/users` | List all users (admin) |
 | `DELETE` | `/api/auth/users/:id` | Remove a user (admin) |
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { Building, User, Loader2, LogIn, UserPlus, Eye, EyeOff, Landmark } from 'lucide-react';
 import { login, register, getCurrentUser } from '@/lib/api';
@@ -199,6 +200,11 @@ export default function LoginPage() {
                     {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
+                {role === 'citizen' && (
+                  <Link href="/forgot-password" style={{ fontSize: '0.82rem', color: cfg.accent, fontWeight: 600, alignSelf: 'flex-end', marginTop: -6 }}>
+                    {t('forgotPassword.link')}
+                  </Link>
+                )}
                 <button type="submit" disabled={loading} style={{ ...btn, background: cfg.accent, boxShadow: `0 4px 14px ${cfg.accent}40`, marginTop: 4 }}>
                   {loading ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
                   {loading ? 'Signing in…' : `Sign in as ${cfg.label}`}

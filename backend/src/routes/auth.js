@@ -6,6 +6,7 @@ const userStore = require('../models/userStore');
 const otpDelivery = require('../services/otpDelivery');
 const emailVerification = require('../services/emailVerification');
 const signup = require('../services/signup');
+const passwordReset = require('../services/passwordReset');
 const { validatePassword } = require('../services/passwordPolicy');
 const { authMiddleware, optionalAuth, resolveSession } = require('../middleware/authMiddleware');
 const { SECTION_ROLES, permissionsFor } = require('../middleware/permissions');
@@ -83,6 +84,30 @@ const verifyAccountLimiter = rateLimit({
   standardHeaders: true, legacyHeaders: false,
   keyGenerator: (req) => `email-verify:${normalizeEmail(req.body?.email)}`,
   message: tooManyVerifications,
+});
+// Forgot password is also open to anyone who knows an address. The forgot limiters count every
+// request (not only failures), so they cannot be used to mail someone over and over. The
+// reset limiters count only failures, like verification.
+const tooManyResets = { error: 'Too many attempts. Please try again in 15 minutes.', code: 'PASSWORD_RESET_LIMITED' };
+const forgotIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 10,
+  standardHeaders: true, legacyHeaders: false, message: tooManyResets,
+});
+const forgotEmailLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 3,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `password-forgot:${normalizeEmail(req.body?.email)}`,
+  message: tooManyResets,
+});
+const resetIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 30, skipSuccessfulRequests: true,
+  standardHeaders: true, legacyHeaders: false, message: tooManyResets,
+});
+const resetEmailLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 8, skipSuccessfulRequests: true,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `password-reset:${normalizeEmail(req.body?.email)}`,
+  message: tooManyResets,
 });
 const unlessSignedIn = (limiter) => (req, res, next) => (req.user ? next() : limiter(req, res, next));
 
@@ -260,6 +285,50 @@ router.post('/email/verify', optionalAuth, unlessSignedIn(verifyIpLimiter), unle
     });
   } catch (err) {
     sendVerificationError(res, err);
+  }
+});
+
+// ── Forgot password ───────────────────────────────────────────────────────────
+// See services/passwordReset.js. The answer to /password/forgot never depends on the email.
+const FORGOT_ANSWER = 'If this email address belongs to an account that can be reset this way, we have sent a '
+  + 'code to it. Enter the code and a new password on the next page.';
+
+function sendResetError(res, err) {
+  if (err instanceof emailVerification.VerificationError) {
+    return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+  }
+  console.error('Password reset failed:', err.code || err.name);
+  return res.status(500).json({ error: 'Password reset failed.' });
+}
+
+router.post('/password/forgot', forgotIpLimiter, forgotEmailLimiter, async (req, res) => {
+  const { email } = req.body ?? {};
+  if (typeof email !== 'string' || validateEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  try {
+    await passwordReset.assertCanAccept();
+    res.status(202).json({ message: FORGOT_ANSWER });
+    passwordReset.requestReset(email); // after the reply: look up, send, log failures; never throws
+  } catch (err) {
+    sendResetError(res, err);
+  }
+});
+
+router.post('/password/reset', resetIpLimiter, resetEmailLimiter, async (req, res) => {
+  const { email, code, password } = req.body ?? {};
+  if (typeof code !== 'string' || !OTP_PATTERN.test(code)) {
+    return res.status(400).json({ error: 'A 6-digit code is required.', code: 'EMAIL_CODE_FORMAT' });
+  }
+  // The password policy is checked first, so a weak password does not use up a guess.
+  const passwordError = validatePassword(password);
+  if (passwordError) return res.status(400).json({ error: passwordError, code: 'PASSWORD_POLICY' });
+  try {
+    await passwordReset.resetPassword({ email, code, password });
+    clearSessionCookie(res);
+    res.json({ message: 'Your password has been changed. Sign in with your new password.' });
+  } catch (err) {
+    sendResetError(res, err);
   }
 });
 

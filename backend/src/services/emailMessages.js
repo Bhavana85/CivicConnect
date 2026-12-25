@@ -54,4 +54,44 @@ function accountNoticeMessage({ lang }) {
   return inLanguage(english, kannada, lang);
 }
 
-module.exports = { verificationCodeMessage, accountNoticeMessage };
+function passwordResetCodeMessage({ code, minutes, lang }) {
+  const english = [
+    'CivicConnect: password reset code',
+    '',
+    `Your code is: ${code}`,
+    '',
+    `Enter it on the CivicConnect reset page, with the new password you want. It can be used once and expires in ${minutes} minutes.`,
+    '',
+    'If you did not ask to reset your password, you can ignore this email: your password has not changed. CivicConnect staff will never ask you for this code.',
+  ].join('\n');
+  const kannada = [
+    'ಸಿವಿಕ್‌ಕನೆಕ್ಟ್: ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಕೆ ಕೋಡ್',
+    '',
+    `ನಿಮ್ಮ ಕೋಡ್: ${code}`,
+    '',
+    `ಇದನ್ನು ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ ಮರುಹೊಂದಿಕೆ ಪುಟದಲ್ಲಿ, ನೀವು ಬಯಸುವ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ನಮೂದಿಸಿ. ಇದನ್ನು ಒಂದು ಬಾರಿ ಮಾತ್ರ ಬಳಸಬಹುದು ಮತ್ತು ${minutes} ನಿಮಿಷಗಳಲ್ಲಿ ಅವಧಿ ಮುಗಿಯುತ್ತದೆ.`,
+    '',
+    'ನೀವು ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಕೇಳದಿದ್ದರೆ ಈ ಇಮೇಲ್ ಅನ್ನು ನಿರ್ಲಕ್ಷಿಸಬಹುದು: ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಗಿಲ್ಲ.',
+  ].join('\n');
+  return inLanguage(english, kannada, lang);
+}
+
+function passwordChangedMessage({ lang }) {
+  const english = [
+    'CivicConnect: your password was changed',
+    '',
+    'The password on your CivicConnect account was just changed, and you were signed out everywhere.',
+    '',
+    'If this was you, no action is needed. If it was not you, use "Forgot password" on the sign-in page right away to choose a new password, and tell the municipal office.',
+  ].join('\n');
+  const kannada = [
+    'ಸಿವಿಕ್‌ಕನೆಕ್ಟ್: ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಲಾಗಿದೆ',
+    '',
+    'ನಿಮ್ಮ ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ ಖಾತೆಯ ಪಾಸ್‌ವರ್ಡ್ ಈಗಷ್ಟೇ ಬದಲಾಗಿದೆ ಮತ್ತು ಎಲ್ಲೆಡೆ ನಿಮ್ಮನ್ನು ಸೈನ್ ಔಟ್ ಮಾಡಲಾಗಿದೆ.',
+    '',
+    'ಇದು ನೀವೇ ಆಗಿದ್ದರೆ ಯಾವುದೇ ಕ್ರಮ ಬೇಕಿಲ್ಲ. ನೀವಲ್ಲದಿದ್ದರೆ, ಸೈನ್ ಇನ್ ಪುಟದಲ್ಲಿ "ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?" ಬಳಸಿ ತಕ್ಷಣ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಆರಿಸಿ.',
+  ].join('\n');
+  return inLanguage(english, kannada, lang);
+}
+
+module.exports = { verificationCodeMessage, accountNoticeMessage, passwordResetCodeMessage, passwordChangedMessage };

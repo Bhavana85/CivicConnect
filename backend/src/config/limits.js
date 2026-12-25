@@ -62,6 +62,21 @@ function emailDailyCap(env = process.env) {
   return Number.isInteger(value) && value >= 0 ? value : EMAIL_CODE.defaultDailyCap;
 }
 
+// Forgot password. Its own daily cap (EMAIL_RESET_DAILY_CAP) keeps password-reset emails from
+// using up the whole EMAIL_DAILY_CAP, and each account can be sent only a few a day. Reset
+// emails still count towards EMAIL_DAILY_CAP, because that cap protects the EmailJS quota.
+const EMAIL_RESET = {
+  perAccountPerDay: 3,
+  defaultDailyCap: 10,
+};
+
+function emailResetDailyCap(env = process.env) {
+  const value = Number(env.EMAIL_RESET_DAILY_CAP);
+  return Number.isInteger(value) && value >= 0 && String(env.EMAIL_RESET_DAILY_CAP).trim() !== ''
+    ? value
+    : EMAIL_RESET.defaultDailyCap;
+}
+
 const MAX_PAGE_SIZE = 100;
 const MAX_NEARBY_RADIUS_M = 50000;
 
@@ -74,5 +89,7 @@ module.exports = {
   MAX_NEARBY_RADIUS_M,
   EMAIL_CODE,
   emailDailyCap,
+  EMAIL_RESET,
+  emailResetDailyCap,
   usesImageBody,
 };

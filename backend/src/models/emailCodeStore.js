@@ -22,10 +22,12 @@ let nextRowId = 0;
  * A 'notice' row is only a send-log entry: it is born used, and it leaves real codes alone.
  */
 async function createCode(userId, codeHash, expiresAt, purpose = 'verify_email') {
-  const isCode = purpose === 'verify_email';
+  const isCode = purpose === 'verify_email' || purpose === 'password_reset';
   if (db.isInMemory) {
     const now = new Date();
-    if (isCode) for (const row of rows()) if (row.user_id === userId && !row.used_at) row.used_at = now;
+    if (isCode) {
+      for (const row of rows()) if (row.user_id === userId && row.purpose === purpose && !row.used_at) row.used_at = now;
+    }
     const row = {
       id: `ec-${++nextRowId}`, user_id: userId, purpose, code_hash: codeHash,
       expires_at: expiresAt, attempts: 0, used_at: isCode ? null : now, created_at: now,
@@ -36,7 +38,7 @@ async function createCode(userId, codeHash, expiresAt, purpose = 'verify_email')
   const result = await db.query(
     `WITH retired AS (
        UPDATE email_codes SET used_at = NOW()
-       WHERE $4 AND user_id = $1 AND purpose = 'verify_email' AND used_at IS NULL
+       WHERE $4 AND user_id = $1 AND purpose = $5 AND used_at IS NULL
      )
      INSERT INTO email_codes (user_id, code_hash, expires_at, purpose, used_at)
      VALUES ($1, $2, $3, $5, CASE WHEN $4 THEN NULL ELSE NOW() END)
@@ -77,19 +79,26 @@ async function retireCode(id) {
   await db.query('UPDATE email_codes SET used_at = NOW() WHERE id = $1', [id]);
 }
 
-async function countSince(since) {
-  if (db.isInMemory) return rows().filter((r) => new Date(r.created_at) >= since).length;
-  const result = await db.query('SELECT COUNT(*)::int AS n FROM email_codes WHERE created_at >= $1', [since]);
+/** Rows created since a time, all purposes unless one is given. */
+async function countSince(since, purpose = null) {
+  if (db.isInMemory) {
+    return rows().filter((r) => new Date(r.created_at) >= since && (!purpose || r.purpose === purpose)).length;
+  }
+  const result = await db.query(
+    'SELECT COUNT(*)::int AS n FROM email_codes WHERE created_at >= $1 AND ($2::text IS NULL OR purpose = $2)',
+    [since, purpose],
+  );
   return result.rows[0].n;
 }
 
-async function countForUserSince(userId, since) {
+async function countForUserSince(userId, since, purpose = null) {
   if (db.isInMemory) {
-    return rows().filter((r) => r.user_id === userId && new Date(r.created_at) >= since).length;
+    return rows().filter((r) => r.user_id === userId && new Date(r.created_at) >= since
+      && (!purpose || r.purpose === purpose)).length;
   }
   const result = await db.query(
-    'SELECT COUNT(*)::int AS n FROM email_codes WHERE user_id = $1 AND created_at >= $2',
-    [userId, since],
+    'SELECT COUNT(*)::int AS n FROM email_codes WHERE user_id = $1 AND created_at >= $2 AND ($3::text IS NULL OR purpose = $3)',
+    [userId, since, purpose],
   );
   return result.rows[0].n;
 }
@@ -108,10 +117,10 @@ async function latestCreatedAt(userId) {
  * Returns { id, code_hash } of the current code, or null when none can be tried
  * (missing, used, expired or out of attempts).
  */
-async function claimAttempt(userId, maxAttempts) {
+async function claimAttempt(userId, maxAttempts, purpose = 'verify_email') {
   if (db.isInMemory) {
     const row = rows()
-      .filter((r) => r.user_id === userId && r.purpose === 'verify_email' && !r.used_at)
+      .filter((r) => r.user_id === userId && r.purpose === purpose && !r.used_at)
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
     if (!row || new Date(row.expires_at) <= new Date() || row.attempts >= maxAttempts) return null;
     row.attempts += 1;
@@ -121,12 +130,12 @@ async function claimAttempt(userId, maxAttempts) {
     `UPDATE email_codes SET attempts = attempts + 1
      WHERE id = (
        SELECT id FROM email_codes
-       WHERE user_id = $1 AND purpose = 'verify_email' AND used_at IS NULL
+       WHERE user_id = $1 AND purpose = $3 AND used_at IS NULL
          AND expires_at > NOW() AND attempts < $2
        ORDER BY created_at DESC LIMIT 1
      )
      RETURNING id, code_hash`,
-    [userId, maxAttempts],
+    [userId, maxAttempts, purpose],
   );
   return result.rows[0] || null;
 }
@@ -153,7 +162,26 @@ async function markVerified(userId, codeId) {
   );
 }
 
+/**
+ * Uses a code up. True only for the one caller that actually used it, so a code cannot be
+ * spent twice by two requests at the same moment.
+ */
+async function useCode(id, userId) {
+  if (db.isInMemory) {
+    const row = rows().find((r) => r.id === id && r.user_id === userId);
+    if (!row || row.used_at) return false;
+    row.used_at = new Date();
+    return true;
+  }
+  const result = await db.query(
+    'UPDATE email_codes SET used_at = NOW() WHERE id = $1 AND user_id = $2 AND used_at IS NULL RETURNING id',
+    [id, userId],
+  );
+  return result.rowCount === 1;
+}
+
 module.exports = {
+  useCode,
   createCode, retireAllForUser, removeCode, retireCode, countSince, countForUserSince, latestCreatedAt,
   claimAttempt, markVerified,
 };

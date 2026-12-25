@@ -54,11 +54,15 @@ function codeSecret(env = process.env) {
 
 const isAvailable = () => emailSender.isConfigured() && codeSecret() !== null;
 
-function hashCode(userId, code) {
+// The hash is bound to the purpose as well as the user, so a code for one purpose can never
+// match a code of another. Verification codes keep the original input, so codes already
+// issued before the reset feature existed still work.
+function hashCode(userId, code, purpose = 'verify_email') {
   const secret = codeSecret();
   if (!secret) throw new VerificationError(503, 'EMAIL_NOT_CONFIGURED', NOT_CONFIGURED_MESSAGE);
   const key = crypto.createHmac('sha256', secret).update('civicconnect-email-code-v1').digest();
-  return crypto.createHmac('sha256', key).update(`${userId}:${code}`).digest('hex');
+  const input = purpose === 'verify_email' ? `${userId}:${code}` : `${purpose}:${userId}:${code}`;
+  return crypto.createHmac('sha256', key).update(input).digest('hex');
 }
 
 function startOfUtcDay(now) {
@@ -219,4 +223,6 @@ module.exports = {
   verifyCode,
   verifyWithCredentials,
   hashCode,
+  startOfUtcDay,
+  getDummyHash,
 };

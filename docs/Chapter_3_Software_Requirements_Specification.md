@@ -1098,7 +1098,9 @@ The following table links each group of requirements to the design element that 
 | Method | Path | Authorisation | Purpose |
 |--------|------|---------------|---------|
 | POST | `/api/auth/register` | None | Start a sign-up. Returns 202 with the same generic message whether or not the email can be used, and does not sign anyone in or set a session. A 6-digit code is emailed; the account is confirmed with that code and its password at `/api/auth/email/verify`, which then signs the person in |
-| POST | `/api/auth/login` | None | Authenticate; returns the account and a session token |
+| POST | `/api/auth/login` | None | Authenticate; returns the account and its permissions. The session is an HttpOnly, SameSite=Strict cookie (`cc_session`) set by the response; no token is returned in the body, and state-changing requests carry the `X-CC-CSRF` header |
+| POST | `/api/auth/password/forgot` | None, rate limited per address and per client | Forgot password. Returns 202 with the same message for every address (unknown, citizen, officer, administrator, deactivated, unconfirmed sign-up). Only an active, confirmed citizen account is emailed a 6-digit code (valid 10 minutes, 5 guesses); a send failure is not shown |
+| POST | `/api/auth/password/reset` | None, rate limited per address and per client | Sets a new password from the emailed code. Ends every session of the account, marks the email verified and does not sign anyone in. Every failure returns the same 400 |
 | POST | `/api/auth/request-otp` | None, rate limited to 3 per 15 minutes per address | Request a resident verification code |
 | POST | `/api/auth/verify-otp` | None | Submit a code; on success sets verification and returns a refreshed token |
 

@@ -377,6 +377,20 @@ export async function verifyEmailCode(code: string, credentials?: EmailCredentia
   return { data: result };
 }
 
+// ── Forgot password ─────────────────────────────────────────────────────────
+// The first call always gets the same answer, whether or not the email has an account.
+export async function requestPasswordReset(email: string) {
+  const result = await apiRequest<{ message: string }>('/api/auth/password/forgot', { method: 'POST', body: { email } });
+  return { data: result };
+}
+
+/** Does not sign anyone in: the person signs in with the new password afterwards. */
+export async function resetPassword(data: { email: string; code: string; password: string }) {
+  const result = await apiRequest<{ message: string }>('/api/auth/password/reset', { method: 'POST', body: data });
+  clearSessionHints();
+  return { data: result };
+}
+
 export async function logout() {
   try {
     await apiRequest('/api/auth/logout', { method: 'POST' });

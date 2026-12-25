@@ -15,7 +15,7 @@
 -- Result: one row per problem, or a single 'ok' row when nothing is missing.
 --
 -- What "needs" means here:
---   * tables and columns: everything in database/schema.sql and migrations 001-012 for the
+--   * tables and columns: everything in database/schema.sql and migrations 001-013 for the
 --     tables the backend reads or writes (migration 003, the deferred plain-column one, is
 --     not needed: the backend reads PostGIS directly);
 --   * privileges: the statements the backend actually runs on each table (SELECT / INSERT /
@@ -79,7 +79,7 @@ expected_columns(tbl, col) AS (VALUES
 expected_privileges(tbl, priv, why) AS (VALUES
   ('users','SELECT','sign-in, session checks'),('users','INSERT','sign-up'),('users','UPDATE','sign-out, verification, profile'),
   ('email_codes','SELECT','verify and resend limits'),('email_codes','INSERT','send a code'),
-  ('email_codes','UPDATE','count guesses, retire codes'),('email_codes','DELETE','drop a code whose email failed'),
+  ('email_codes','UPDATE','count guesses, retire codes, use a reset code'),('email_codes','DELETE','drop a code whose email failed'),
   ('reports','SELECT','complaint lists'),('reports','INSERT','report a complaint'),('reports','UPDATE','status, priority, department'),
   ('report_status_history','SELECT','history'),('report_status_history','INSERT','status changes'),
   ('report_comments','SELECT','comments'),('report_comments','INSERT','add a comment'),
@@ -121,6 +121,14 @@ problems(kind, object, detail) AS (
   SELECT 'missing extension', x.name, 'CREATE EXTENSION needed (ask the database owner)'
     FROM (VALUES ('postgis'), ('uuid-ossp')) AS x(name)
    WHERE NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = x.name)
+  UNION ALL
+  SELECT 'missing migration 013', 'public.email_codes purpose check',
+         'Forgot password cannot store its codes: the purpose check does not allow password_reset'
+   WHERE to_regclass('public.email_codes') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.email_codes'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) LIKE '%password_reset%')
   UNION ALL
   SELECT 'missing constraint', 'public.forum_post_upvotes primary key (post_id, user_id)',
          'one vote per user is not enforced without it'
