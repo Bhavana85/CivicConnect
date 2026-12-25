@@ -62,8 +62,8 @@ test('the limit is 5 MB, the size the report form has always allowed', () => {
 });
 
 test('the largest image fits the request size limit', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
-  const limit = Number(source.match(/express\.json\(\{ limit: '(\d+)mb' \}\)/)[1]) * 1024 * 1024;
+  const { JSON_LIMIT_IMAGE } = require('../src/config/limits');
+  const limit = Number(JSON_LIMIT_IMAGE.match(/^(\d+)mb$/)[1]) * 1024 * 1024;
   assert.ok(sized(MAX_IMAGE_BYTES).length + 1000 < limit);
 });
 

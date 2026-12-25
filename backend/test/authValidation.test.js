@@ -72,7 +72,7 @@ test('register accepts email providers other than Gmail', async () => {
     }),
   });
 
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 202);
 });
 
 test('register rejects weak passwords', async () => {
@@ -105,8 +105,8 @@ test('register accepts special characters in the password', async () => {
   });
 
   const body = await response.json();
-  assert.equal(response.status, 201);
-  assert.equal(body.user.email, 'specialpass@example.org');
+  assert.equal(response.status, 202);
+  assert.equal('user' in body, false);
 });
 
 test('government login accepts email credentials instead of ward numbers', async () => {

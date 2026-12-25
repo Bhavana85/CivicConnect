@@ -14,6 +14,11 @@ const alertsRouter  = require('./routes/alerts');
 const analyticsRouter = require('./routes/analytics');
 const notificationsRouter = require('./routes/notifications');
 
+const { JSON_LIMIT_DEFAULT, JSON_LIMIT_IMAGE, usesImageBody } = require('./config/limits');
+
+const smallJson = express.json({ limit: JSON_LIMIT_DEFAULT });
+const imageJson = express.json({ limit: JSON_LIMIT_IMAGE });
+
 const app = express();
 
 // Client addresses drive the rate limits. X-Forwarded-For is ignored unless a
@@ -26,7 +31,8 @@ app.use(cors({
   origin: allowedOrigins(),
   credentials: true,
 }));
-app.use(express.json({ limit: '10mb' }));
+// JSON bodies are small, except on the routes that carry an image as a data URL.
+app.use((req, res, next) => (usesImageBody(req) ? imageJson : smallJson)(req, res, next));
 app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
@@ -58,6 +64,12 @@ app.use((req, res) => {
 
 // ── Global Error Handler ─────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'The request is too large.' });
+  }
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'The request body is not valid JSON.' });
+  }
   console.error('Express error:', err.stack);
   res.status(err.status || 500).json({
     error: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,

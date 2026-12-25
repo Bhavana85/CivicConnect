@@ -71,6 +71,16 @@ function register(account) {
   });
 }
 
+// Sign-up no longer signs anyone in. This registers, then signs in with the same password,
+// which is how a citizen gets a session before verifying their email.
+async function signUpAndLogin(account) {
+  const created = await register(account);
+  assert.equal(created.status, 202);
+  const response = await login(account.email, account.password, 'citizen');
+  assert.equal(response.status, 200);
+  return response;
+}
+
 function cookieFrom(response) {
   const header = response.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_NAME}=`));
   return header ? header.split(';')[0] : null;
@@ -96,16 +106,16 @@ test.after(async () => {
 
 // ── Registration and password hashing ───────────────────────────────────────
 
-test('registration accepts any valid email and stores a bcrypt hash, never the password', async () => {
+test('registration stores a bcrypt hash, never the password, and signs nobody in', async () => {
   const account = newCitizen();
   const response = await register(account);
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 202);
+  assert.equal(cookieFrom(response), null, 'registration must not set a session');
 
   const body = await response.json();
-  assert.equal(body.user.email, account.email);
-  assert.equal(body.user.role, 'citizen');
-  assert.equal('password_hash' in body.user, false);
+  assert.equal('user' in body, false);
   assert.equal('token' in body, false);
+  assert.match(body.message, /If this email address can be used/);
 
   const stored = db.store.users.find((u) => u.email === account.email);
   assert.notEqual(stored.password_hash, account.password);
@@ -115,16 +125,19 @@ test('registration accepts any valid email and stores a bcrypt hash, never the p
 
 test('registration cannot choose a role', async () => {
   const account = newCitizen({ role: 'admin' });
-  const response = await register(account);
-  assert.equal(response.status, 201);
-  assert.equal((await response.json()).user.role, 'citizen');
+  assert.equal((await register(account)).status, 202);
+  assert.equal(db.store.users.find((u) => u.email === account.email).role, 'citizen');
 });
 
-test('registration rejects duplicate emails regardless of case', async () => {
+test('registering an email that already has an account looks the same and changes nothing', async () => {
   const account = newCitizen();
-  await register(account);
+  const first = await register(account);
+  const before = { ...db.store.users.find((u) => u.email === account.email) };
   const again = await register(newCitizen({ email: account.email.toUpperCase() }));
-  assert.equal(again.status, 409);
+  assert.equal(first.status, 202);
+  assert.equal(again.status, 202);
+  assert.equal(db.store.users.filter((u) => u.email === account.email).length, 1);
+  assert.equal(db.store.users.find((u) => u.email === account.email).full_name, before.full_name);
 });
 
 // ── Login ───────────────────────────────────────────────────────────────────
@@ -286,7 +299,7 @@ test('a deactivated account is refused at login and loses existing sessions', as
 
 test('logout clears the cookie and invalidates the token on the server', async () => {
   const account = newCitizen();
-  const registered = await register(account);
+  const registered = await signUpAndLogin(account);
   const cookie = cookieFrom(registered);
   assert.equal((await send('/api/auth/me', { cookie })).status, 200);
 
@@ -402,7 +415,7 @@ test('anonymous callers see only verified complaints, without identity details',
 });
 
 test('an unverified complaint is hidden from strangers but not its reporter or staff', async () => {
-  const stranger = await register(newCitizen());
+  const stranger = await signUpAndLogin(newCitizen());
   const cookie = cookieFrom(stranger);
   assert.equal((await send('/api/reports/11')).status, 404);
   assert.equal((await send('/api/reports/11', { cookie })).status, 404);
@@ -436,7 +449,7 @@ test('/mine returns only the signed-in citizen\'s complaints', async () => {
   const owner = await send('/api/reports/mine', { cookie: sessionCookie(CITIZEN) });
   assert.ok((await owner.json()).reports.length > 0);
 
-  const stranger = await register(newCitizen());
+  const stranger = await signUpAndLogin(newCitizen());
   const other = await send('/api/reports/mine', { cookie: cookieFrom(stranger) });
   assert.deepEqual((await other.json()).reports, []);
 });
@@ -468,7 +481,7 @@ test('OTP routes require a session', async () => {
 });
 
 test('without a provider no code is issued and verification cannot succeed', async () => {
-  const registered = await register(newCitizen());
+  const registered = await signUpAndLogin(newCitizen());
   const cookie = cookieFrom(registered);
   const before = db.store.residency_verifications.length;
 
@@ -488,7 +501,7 @@ test('OTP codes are never written to the console', async () => {
   let code;
   otpDelivery.configureProvider(async (phone, sent) => { code = sent; });
   try {
-    const registered = await register(newCitizen());
+    const registered = await signUpAndLogin(newCitizen());
     await send('/api/auth/request-otp', { method: 'POST', cookie: cookieFrom(registered) });
   } finally {
     console.log = original;
@@ -499,7 +512,7 @@ test('OTP codes are never written to the console', async () => {
 });
 
 async function citizenWithOtp() {
-  const registered = await register(newCitizen());
+  const registered = await signUpAndLogin(newCitizen());
   const cookie = cookieFrom(registered);
   const { id } = (await registered.json()).user;
   let code;
@@ -554,7 +567,7 @@ test('a code belonging to one citizen does not verify another', async () => {
 });
 
 test('OTP requests are rate limited per user', async () => {
-  const registered = await register(newCitizen());
+  const registered = await signUpAndLogin(newCitizen());
   const cookie = cookieFrom(registered);
   const statuses = [];
   for (let i = 0; i < 4; i += 1) {
@@ -564,7 +577,7 @@ test('OTP requests are rate limited per user', async () => {
 });
 
 test('OTP verification is rate limited per user', async () => {
-  const registered = await register(newCitizen());
+  const registered = await signUpAndLogin(newCitizen());
   const cookie = cookieFrom(registered);
   const statuses = [];
   for (let i = 0; i < 11; i += 1) statuses.push((await verifyOtp(cookie, '000000')).status);
@@ -572,8 +585,16 @@ test('OTP verification is rate limited per user', async () => {
   assert.equal(statuses[10], 429);
 });
 
+// These two tests are about residency OTP, so the account's email counts as verified here.
+async function registerWithVerifiedEmail() {
+  const registered = await signUpAndLogin(newCitizen());
+  const { user: created } = await registered.clone().json();
+  user(created.id).email_verified_at = new Date().toISOString();
+  return registered;
+}
+
 test('forum posting does not require OTP while no provider is configured', async () => {
-  const registered = await register(newCitizen());
+  const registered = await registerWithVerifiedEmail();
   const response = await send('/api/forum', {
     method: 'POST', cookie: cookieFrom(registered), body: { body: 'Hello ward' },
   });
@@ -581,7 +602,7 @@ test('forum posting does not require OTP while no provider is configured', async
 });
 
 test('forum posting requires verification once a provider is configured', async () => {
-  const registered = await register(newCitizen());
+  const registered = await registerWithVerifiedEmail();
   otpDelivery.configureProvider(async () => {});
   try {
     const response = await send('/api/forum', {
@@ -600,7 +621,7 @@ test('registration is rate limited per client address', async () => {
     const response = await send('/api/auth/register', { method: 'POST', body: newCitizen(), headers });
     statuses.push(response.status);
   }
-  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(201));
+  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(202));
   assert.equal(statuses[10], 429);
 });
 

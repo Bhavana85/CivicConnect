@@ -2,7 +2,11 @@ const express = require('express');
 const db = require('../models/db');
 const { authMiddleware } = require('../middleware/authMiddleware');
 
+const { idParam } = require('../middleware/validation');
+
 const router = express.Router();
+
+router.param('id', idParam('notification'));
 
 // `notifications.user_id` is a UUID column. Prototype-mode sessions authenticate with a
 // base64 token whose `id` is a plain number, which Postgres cannot compare against a uuid

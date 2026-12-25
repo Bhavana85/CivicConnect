@@ -2,7 +2,11 @@ const express = require('express');
 const db = require('../models/db');
 const { authMiddleware, requirePermission } = require('../middleware/authMiddleware');
 
+const { idParam } = require('../middleware/validation');
+
 const router = express.Router();
+
+router.param('id', idParam('alert'));
 
 // ── GET /api/alerts?ward=73 ───────────────────────────────────────────────────
 router.get('/', async (req, res) => {

@@ -69,7 +69,7 @@ test('faking X-Forwarded-For does not avoid the registration limit', async () =>
     }, `203.0.113.${i + 1}`);
     statuses.push(response.status);
   }
-  assert.equal(statuses[9], 201);
+  assert.equal(statuses[9], 202);
   assert.equal(statuses[10], 429);
 });
 

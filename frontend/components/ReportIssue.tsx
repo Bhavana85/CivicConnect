@@ -3,10 +3,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
-import { createReport, getReports, updateReportStatus } from '@/lib/api';
+import { createReport, getReports, updateReportStatus, apiErrorCode } from '@/lib/api';
+import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import { isAbortError, nominatimFetch } from '@/lib/geocoding';
 import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '@/lib/imageValidation';
 import toast from 'react-hot-toast';
+import CharCounter from '@/components/CharCounter';
+import { isTooLong } from '@/lib/limits';
 import { MapPin, Search, Crosshair, ClipboardList, Send, Loader, CheckCircle, Clock, ThumbsUp, User, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Shield } from 'lucide-react';
 
 // Dynamically import Leaflet components to avoid SSR issues
@@ -115,11 +118,14 @@ export default function ReportIssue() {
 
   // A newer map click cancels a lookup that has not been sent yet and ignores a stale answer.
   const reverseAbort = useRef<AbortController | null>(null);
+  // True once the user types in the address field, so a late lookup never overwrites their text.
+  const addressDirty = useRef(false);
 
   const handleSetLocation = async (lat: number, lng: number) => {
     setPinLocation({ lat, lng });
     setLocating(true);
     setLocationMsg('Fetching address...');
+    addressDirty.current = false;
     reverseAbort.current?.abort();
     const controller = new AbortController();
     reverseAbort.current = controller;
@@ -128,16 +134,18 @@ export default function ReportIssue() {
       if (!res.ok) throw new Error(`Reverse lookup failed with status ${res.status}.`);
       const data = await res.json();
       if (data && data.display_name) {
-        setAddressText(data.display_name);
+        if (!addressDirty.current) setAddressText(data.display_name);
         setLocationMsg(t('report.locationSet'));
       } else {
-        setAddressText(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+        if (!addressDirty.current) setAddressText(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
         setLocationMsg(t('report.locationSet'));
       }
     } catch (err) {
       if (isAbortError(err)) return;
-      setAddressText(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      // The pin stays where it was dropped; only the address text falls back to the coordinates.
+      if (!addressDirty.current) setAddressText(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
       setLocationMsg(t('report.locationSet'));
+      toast(t('report.lookupFailed'));
     } finally {
       if (reverseAbort.current === controller) setLocating(false);
     }
@@ -193,6 +201,7 @@ export default function ReportIssue() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pinLocation) { setLocationMsg(t('report.selectLocation')); return; }
+    if (isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')) return;
     const photoError = photoBase64 ? imageValueError(photoBase64) : null;
     if (photoError) { toast.error(photoError); return; }
     setSubmitting(true);
@@ -219,7 +228,9 @@ export default function ReportIssue() {
       await fetchReports(); // Refresh the reports list
       setTimeout(() => setSuccessMsg(''), 5000);
     } catch (err: any) {
-      const msg = err.response?.data?.error || t('common.error');
+      const msg = apiErrorCode(err) === 'EMAIL_NOT_VERIFIED'
+        ? t('verifyEmail.required')
+        : err.response?.status === 429 ? t('limits.rate_limited') : (err.response?.data?.error || t('common.error'));
       toast.error(msg);
       if (err.response?.status === 401) {
         toast.error('Please login first.');
@@ -357,6 +368,7 @@ export default function ReportIssue() {
 
   return (
     <div className="page-container" style={{ paddingTop: 24, paddingBottom: 48 }}>
+      <EmailVerifyNotice />
       {/* Header */}
       <div className="page-header animate-fade-in-up">
         <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -456,8 +468,8 @@ export default function ReportIssue() {
                 function ClickableMap() {
                   useMapEvents({
                     click(e: any) {
-                      setPinLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
-                      setLocationMsg(t('report.locationSet'));
+                      // Drops the pin, then looks up its address (the field stays editable).
+                      handleSetLocation(e.latlng.lat, e.latlng.lng);
                     },
                   });
                   return null;
@@ -578,8 +590,8 @@ export default function ReportIssue() {
               placeholder={t('report.titlePlaceholder')}
               className="form-input"
               required
-              maxLength={255}
             />
+            <CharCounter value={title} limit="complaint_title" />
           </div>
 
           {/* Description */}
@@ -594,6 +606,21 @@ export default function ReportIssue() {
               rows={4}
               style={{ resize: 'vertical' }}
             />
+            <CharCounter value={description} limit="complaint_description" />
+          </div>
+
+          {/* Address: filled in from the map, and editable */}
+          <div className="form-group">
+            <label className="form-label" htmlFor="report-address">{t('report.address')}</label>
+            <input
+              id="report-address"
+              type="text"
+              value={addressText}
+              onChange={(e) => { addressDirty.current = true; setAddressText(e.target.value); }}
+              placeholder={t('report.addressPlaceholder')}
+              className="form-input"
+            />
+            <CharCounter value={addressText} limit="complaint_address" />
           </div>
 
           {/* Photo */}
@@ -731,7 +758,7 @@ export default function ReportIssue() {
           <button
             id="submit-report-btn"
             type="submit"
-            disabled={submitting}
+            disabled={submitting || isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')}
             className="btn-primary"
             style={{ justifyContent: 'center', padding: '12px', fontSize: '0.95rem', opacity: submitting ? 0.7 : 1 }}
           >

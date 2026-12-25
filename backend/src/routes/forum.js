@@ -1,15 +1,24 @@
 const express = require('express');
 const db = require('../models/db');
-const { authMiddleware, requireVerifiedWhenOtpEnabled } = require('../middleware/authMiddleware');
+const { authMiddleware, requireVerifiedWhenOtpEnabled, requireEmailVerified } = require('../middleware/authMiddleware');
+const { TEXT_LIMITS } = require('../config/limits');
+const { forumLimiter, supportLimiter } = require('../middleware/rateLimits');
+const { idParam, isValidId, textError, firstError, wholeNumber, pagination } = require('../middleware/validation');
 
 const router = express.Router();
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+router.param('id', idParam('post'));
+
 // ── GET /api/forum?ward=73 ────────────────────────────────────────────────────
 router.get('/', async (req, res) => {
-  const { ward, page = 1, limit = 20 } = req.query;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
+  const { ward } = req.query;
+  const paging = pagination(req.query);
+  if (!paging) return res.status(400).json({ error: 'page and limit must be whole numbers; a limit above 100 is capped at 100.' });
+  if (ward !== undefined && wholeNumber(String(ward)) === null) return res.status(400).json({ error: 'ward must be a whole number.' });
+  const { page, limit } = paging;
+  const offset = (page - 1) * limit;
   try {
     if (db.isInMemory) {
       let posts = db.store.forum_posts.filter(p => !p.parent_id && !p.is_deleted);
@@ -52,9 +61,17 @@ router.get('/:id/replies', async (req, res) => {
 });
 
 // ── POST /api/forum ───────────────────────────────────────────────────────────
-router.post('/', authMiddleware, requireVerifiedWhenOtpEnabled, async (req, res) => {
-  const { title, body, ward_number, parent_id } = req.body;
-  if (!body) return res.status(400).json({ error: 'Post body is required.' });
+router.post('/', authMiddleware, requireEmailVerified, requireVerifiedWhenOtpEnabled, forumLimiter, async (req, res) => {
+  const { title, body, ward_number, parent_id } = req.body ?? {};
+  const isReply = parent_id !== undefined && parent_id !== null;
+  if (isReply && !isValidId(String(parent_id))) return res.status(400).json({ error: 'Invalid parent post id.' });
+  const fieldError = firstError(
+    textError(body, 'Post body', isReply ? TEXT_LIMITS.forum_reply : TEXT_LIMITS.forum_post, { required: true }),
+    textError(title, 'title', TEXT_LIMITS.forum_title),
+    ward_number === undefined || ward_number === null || (Number.isInteger(ward_number) && ward_number > 0)
+      ? null : 'ward_number must be a whole number.',
+  );
+  if (fieldError) return res.status(400).json({ error: fieldError });
   try {
     if (db.isInMemory) {
       const id = ++db.store.nextId;
@@ -84,7 +101,7 @@ router.post('/', authMiddleware, requireVerifiedWhenOtpEnabled, async (req, res)
 // ── POST /api/forum/:id/upvote ────────────────────────────────────────────────
 // One upvote per user per post. A second attempt by the same user is refused
 // with 409 and does not change the count.
-router.post('/:id/upvote', authMiddleware, async (req, res) => {
+router.post('/:id/upvote', authMiddleware, requireEmailVerified, supportLimiter, async (req, res) => {
   try {
     if (db.isInMemory) {
       const post = db.store.forum_posts.find(p => p.id == req.params.id && !p.is_deleted);

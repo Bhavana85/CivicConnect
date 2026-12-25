@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../models/db');
-const { authMiddleware, optionalAuth, requirePermission } = require('../middleware/authMiddleware');
+const { authMiddleware, optionalAuth, requirePermission, requireEmailVerified } = require('../middleware/authMiddleware');
 const { hasPermission } = require('../middleware/permissions');
 const {
   PROVISIONAL_NOTE,
@@ -10,6 +10,9 @@ const {
   isValidDepartment,
 } = require('../config/departments');
 const { validateImage } = require('../services/imageValidation');
+const { TEXT_LIMITS, MAX_NEARBY_RADIUS_M } = require('../config/limits');
+const { complaintLimiter, commentLimiter, supportLimiter } = require('../middleware/rateLimits');
+const { idParam, textError, firstError, wholeNumber, pagination, staffTextLimits } = require('../middleware/validation');
 
 const router = express.Router();
 
@@ -20,12 +23,8 @@ function isValidUuid(value) {
   return UUID_REGEX.test(value);
 }
 
-router.param('id', (req, res, next, id) => {
-  if (!db.isInMemory && !isValidUuid(id)) {
-    return res.status(400).json({ error: 'Invalid report id.' });
-  }
-  next();
-});
+// Every :id must be a real id; anything else gets a 400 before it can reach the database.
+router.param('id', idParam('report'));
 
 // ── Complaint visibility ─────────────────────────────────────────────────────
 // A complaint becomes public once it passes verification. Until then only its
@@ -88,7 +87,14 @@ async function findReportForAccess(id) {
 
 // ── GET /api/reports ─────────────────────────────────────────────────────────
 router.get('/', optionalAuth, async (req, res) => {
-  const { status, category, ward, priority, sort, page = 1, limit = 20 } = req.query;
+  const { status, category, ward, priority, sort } = req.query;
+  const paging = pagination(req.query);
+  if (!paging) return res.status(400).json({ error: 'page and limit must be whole numbers; a limit above 100 is capped at 100.' });
+  const { page, limit } = paging;
+  if ([status, category, priority, sort].some((v) => v !== undefined && typeof v !== 'string')
+    || (ward !== undefined && wholeNumber(String(ward)) === null)) {
+    return res.status(400).json({ error: 'Invalid filter.' });
+  }
 
   try {
     if (db.isInMemory) {
@@ -173,28 +179,70 @@ router.get('/', optionalAuth, async (req, res) => {
 });
 
 // ── GET /api/reports/nearby ───────────────────────────────────────────────────
-router.get('/nearby', async (req, res) => {
-  const { lat, lng, radius = 2000 } = req.query;
-  if (!lat || !lng) return res.status(400).json({ error: 'lat and lng are required.' });
+// Public. Signed-out visitors get coordinates rounded to 3 decimals (about 110 m) and no
+// address text. The distance and the radius filter are measured to that rounded point, so
+// repeated queries cannot be used to work out the exact location. Signed-in users see
+// exact coordinates, as in the normal complaint list.
+const PUBLIC_COORDINATE_DECIMALS = 3;
+const roundCoordinate = (value) => Number(Number(value).toFixed(PUBLIC_COORDINATE_DECIMALS));
+
+router.get('/nearby', optionalAuth, async (req, res) => {
+  if (!req.query.lat || !req.query.lng) return res.status(400).json({ error: 'lat and lng are required.' });
+  const latitude = Number(req.query.lat);
+  const longitude = Number(req.query.lng);
+  const radius = req.query.radius === undefined ? 2000 : Number(req.query.radius);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+    || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ error: 'lat must be between -90 and 90 and lng between -180 and 180.' });
+  }
+  if (!Number.isFinite(radius) || radius < 1 || radius > MAX_NEARBY_RADIUS_M) {
+    return res.status(400).json({ error: `radius must be between 1 and ${MAX_NEARBY_RADIUS_M} metres.` });
+  }
 
   try {
     if (db.isInMemory) {
       const reports = db.store.reports
         .filter(r => PUBLIC_STATUSES.includes(normalizeStatus(r.status)))
         .slice(0, 50)
-        .map(r => toVisibleReport(r, undefined));
+        .map(r => toVisibleReport(r, undefined))
+        .map((r) => {
+          if (req.user) return r;
+          const { address_text, ...rest } = r;
+          return { ...rest, lat: roundCoordinate(r.lat), lng: roundCoordinate(r.lng) };
+        });
       return res.json({ reports });
     }
+    const queryPoint = `ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')')`;
+    if (req.user) {
+      const result = await db.query(
+        `SELECT id, category, title, status, upvotes, ward_number, address_text,
+           ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
+           ST_Distance(location, ${queryPoint}) AS distance_m, created_at
+         FROM reports WHERE status = ANY($4::varchar[])
+           AND ST_DWithin(location, ${queryPoint}, $3)
+         ORDER BY distance_m ASC LIMIT 50`,
+        [latitude, longitude, radius, PUBLIC_STATUSES]
+      );
+      return res.json({ reports: result.rows });
+    }
+    // Signed out: everything is computed from the rounded point and address_text is not selected.
     const result = await db.query(
-      `SELECT id, category, title, status, upvotes, ward_number, address_text,
-         ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
-         ST_Distance(location, ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')')) AS distance_m, created_at
-       FROM reports WHERE status = ANY($4::varchar[])
-         AND ST_DWithin(location, ST_GeogFromText('SRID=4326;POINT(' || $2 || ' ' || $1 || ')'), $3)
+      `SELECT id, category, title, status, upvotes, ward_number, lat, lng,
+         ROUND(ST_Distance(rounded_point, ${queryPoint}))::int AS distance_m, created_at
+       FROM (
+         SELECT id, category, title, status, upvotes, ward_number, created_at,
+           ROUND(ST_Y(location::geometry)::numeric, ${PUBLIC_COORDINATE_DECIMALS}) AS lat,
+           ROUND(ST_X(location::geometry)::numeric, ${PUBLIC_COORDINATE_DECIMALS}) AS lng,
+           ST_SetSRID(ST_MakePoint(
+             ROUND(ST_X(location::geometry)::numeric, ${PUBLIC_COORDINATE_DECIMALS})::float8,
+             ROUND(ST_Y(location::geometry)::numeric, ${PUBLIC_COORDINATE_DECIMALS})::float8), 4326)::geography AS rounded_point
+         FROM reports WHERE status = ANY($4::varchar[])
+       ) AS rounded
+       WHERE ST_DWithin(rounded_point, ${queryPoint}, $3)
        ORDER BY distance_m ASC LIMIT 50`,
-      [parseFloat(lat), parseFloat(lng), parseFloat(radius), PUBLIC_STATUSES]
+      [latitude, longitude, radius, PUBLIC_STATUSES]
     );
-    res.json({ reports: result.rows });
+    res.json({ reports: result.rows.map((r) => ({ ...r, lat: Number(r.lat), lng: Number(r.lng) })) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch nearby reports.' });
@@ -293,7 +341,8 @@ function normalizeStatus(status) {
 }
 
 // ── GET /api/reports/stats ──────────────────────────────────────────────────
-router.get('/stats', async (req, res) => {
+// Staff only: the counts include complaints that have not been reviewed or were rejected.
+router.get('/stats', authMiddleware, requirePermission('analytics.view'), async (req, res) => {
   try {
     if (db.isInMemory) {
       const reports = db.store.reports || [];
@@ -500,8 +549,8 @@ router.get('/:id/history', optionalAuth, async (req, res) => {
 });
 
 // ── POST /api/reports ─────────────────────────────────────────────────────────
-router.post('/', authMiddleware, async (req, res) => {
-  const { category, title, description, lat, lng, address_text, ward_number, photo_url, priority: requestedPriority } = req.body;
+router.post('/', authMiddleware, requireEmailVerified, complaintLimiter, async (req, res) => {
+  const { category, title, description, lat, lng, address_text, ward_number, photo_url, priority: requestedPriority } = req.body ?? {};
   const latitude = Number(lat);
   const longitude = Number(lng);
   if (
@@ -516,6 +565,15 @@ router.post('/', authMiddleware, async (req, res) => {
   ) {
     return res.status(400).json({ error: 'category, title, lat, and lng are required.' });
   }
+  const fieldError = firstError(
+    typeof category === 'string' && category.length <= 50 ? null : 'category must be text.',
+    textError(title, 'title', TEXT_LIMITS.complaint_title, { required: true }),
+    textError(description, 'description', TEXT_LIMITS.complaint_description),
+    textError(address_text, 'address_text', TEXT_LIMITS.complaint_address),
+    ward_number === undefined || ward_number === null || (Number.isInteger(ward_number) && ward_number > 0)
+      ? null : 'ward_number must be a whole number.',
+  );
+  if (fieldError) return res.status(400).json({ error: fieldError });
   const photo = validateImage(photo_url, 'Photo');
   if (photo.error) return res.status(400).json({ error: photo.error });
 
@@ -624,7 +682,7 @@ function historyRemark(remark, resolution) {
 }
 
 // ── PATCH /api/reports/:id/priority ──────────────────────────────────────────
-router.patch('/:id/priority', authMiddleware, requirePermission('complaints.priority'), async (req, res) => {
+router.patch('/:id/priority', authMiddleware, requirePermission('complaints.priority'), staffTextLimits, async (req, res) => {
   const { priority, remark } = req.body;
   if (!priority) {
     return res.status(400).json({ error: 'Priority is required.' });
@@ -708,7 +766,7 @@ router.patch('/:id/priority', authMiddleware, requirePermission('complaints.prio
 
 // ── PATCH /api/reports/:id/department ─────────────────────────────────────────
 // Changes who handles a complaint. The workflow status is not touched.
-router.patch('/:id/department', authMiddleware, requirePermission('complaints.assign'), async (req, res) => {
+router.patch('/:id/department', authMiddleware, requirePermission('complaints.assign'), staffTextLimits, async (req, res) => {
   const { department, remark } = req.body || {};
   if (!department) {
     return res.status(400).json({ error: 'Department is required.' });
@@ -839,7 +897,7 @@ function sendStatusChange(res, outcome) {
 }
 
 // ── PATCH /api/reports/:id/status ─────────────────────────────────────────────
-router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
+router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage'), staffTextLimits, async (req, res) => {
   const { status, remark, assigned_to, after_photo_url, resolution_description } = req.body || {};
   if (!status) {
     return res.status(400).json({ error: 'Status is required.' });
@@ -931,7 +989,7 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
 });
 
 // ── PATCH /api/reports/:id/resolve ────────────────────────────────────────────
-router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manage'), async (req, res) => {
+router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manage'), staffTextLimits, async (req, res) => {
   const { after_photo_url, remark, resolution_description } = req.body || {};
   if (!after_photo_url) return res.status(400).json({ error: 'after_photo_url is required.' });
   const afterPhoto = validateImage(after_photo_url, 'Resolution photo');
@@ -1010,9 +1068,10 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
 });
 
 // ── POST /api/reports/:id/comments ────────────────────────────────────────────
-router.post('/:id/comments', authMiddleware, async (req, res) => {
-  const { body } = req.body;
-  if (!body) return res.status(400).json({ error: 'body is required.' });
+router.post('/:id/comments', authMiddleware, requireEmailVerified, commentLimiter, async (req, res) => {
+  const { body } = req.body ?? {};
+  const bodyError = textError(body, 'body', TEXT_LIMITS.comment, { required: true });
+  if (bodyError) return res.status(400).json({ error: bodyError });
   try {
     const report = await findReportForAccess(req.params.id);
     if (!report || !canViewReport(report, req.user)) {
@@ -1041,7 +1100,7 @@ const SUPPORTABLE_STATUSES = ['IN_PROGRESS', 'RESOLVED'];
 
 // ── POST /api/reports/:id/support ───────────────────────────────────────────────
 // Add a support (upvote) for a complaint
-router.post('/:id/support', authMiddleware, async (req, res) => {
+router.post('/:id/support', authMiddleware, requireEmailVerified, supportLimiter, async (req, res) => {
   const reportId = req.params.id;
 
   try {
@@ -1104,7 +1163,7 @@ router.post('/:id/support', authMiddleware, async (req, res) => {
 
 // ── DELETE /api/reports/:id/support ─────────────────────────────────────────────
 // Remove a support (upvote) for a complaint
-router.delete('/:id/support', authMiddleware, async (req, res) => {
+router.delete('/:id/support', authMiddleware, requireEmailVerified, supportLimiter, async (req, res) => {
   const reportId = req.params.id;
 
   try {

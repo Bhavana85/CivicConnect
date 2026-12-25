@@ -77,10 +77,13 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const res = await register({ full_name: fullName, email: identifier.trim(), phone: normalizedPhone, password });
-      document.documentElement.setAttribute('data-theme', res.data.user.role);
-      toast.success('Account created! Welcome');
-      router.replace('/');
+      const res = await register({
+        full_name: fullName, email: identifier.trim(), phone: normalizedPhone, password,
+        preferred_lang: localStorage.getItem('civicconnect_lang') === 'kn' ? 'kn' : 'en',
+      });
+      // Registering does not sign anyone in. The emailed code and the password finish the account.
+      toast.success(res.data.message);
+      router.replace(`/verify-email?email=${encodeURIComponent(identifier.trim())}`);
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Registration failed.');
     } finally { setLoading(false); }

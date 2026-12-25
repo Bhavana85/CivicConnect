@@ -66,6 +66,20 @@ function requireVerifiedWhenOtpEnabled(req, res, next) {
   return requireVerified(req, res, next);
 }
 
+/**
+ * Citizens must prove they own their email before posting. Government and admin accounts
+ * are created by the municipality, not through public sign-up, so they are not asked.
+ */
+function requireEmailVerified(req, res, next) {
+  if (req.user?.role === 'citizen' && !req.user.email_verified_at) {
+    return res.status(403).json({
+      error: 'Please verify your email address before doing this.',
+      code: 'EMAIL_NOT_VERIFIED',
+    });
+  }
+  next();
+}
+
 function requirePermission(permission) {
   return (req, res, next) => {
     if (!hasPermission(req.user, permission)) {
@@ -90,6 +104,7 @@ module.exports = {
   resolveSession,
   requireVerified,
   requireVerifiedWhenOtpEnabled,
+  requireEmailVerified,
   requirePermission,
   requireRole,
 };

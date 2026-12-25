@@ -38,7 +38,7 @@ const BOB = 'bbbbbbbb-0000-0000-0000-000000000002';
 const CAROL = 'cccccccc-0000-0000-0000-000000000003';
 
 function testUser(id) {
-  return { id, role: 'citizen', is_active: true, is_verified: true, token_version: 0 };
+  return { id, role: 'citizen', is_active: true, is_verified: true, email_verified_at: new Date(), token_version: 0 };
 }
 
 function makePostgresStub() {

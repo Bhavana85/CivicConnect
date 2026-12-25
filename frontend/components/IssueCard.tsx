@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { MapPin, MessageCircle, ThumbsUp, CheckCircle, Clock, AlertTriangle, Send, ChevronDown, ChevronUp, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Check, X, Loader, User, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
+import CharCounter from '@/components/CharCounter';
+import { isTooLong } from '@/lib/limits';
 import {
   getComments, addComment, updateReportStatus, getSupport, supportReport, unsupportReport,
-  isUnauthorizedError, apiErrorStatus, normalizeStatus, SUPPORTABLE_STATUSES,
+  isUnauthorizedError, apiErrorStatus, apiErrorCode, normalizeStatus, SUPPORTABLE_STATUSES,
 } from '../lib/api';
 import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '../lib/imageValidation';
 
@@ -70,6 +72,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
+  const commentTooLong = isTooLong(newComment, 'comment');
   const [commentsState, setCommentsState] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
   const [likes, setLikes] = useState(issue.upvotes || 0);
   const [hasLiked, setHasLiked] = useState(false);
@@ -167,6 +170,10 @@ export default function IssueCard({ issue }: IssueCardProps) {
         } catch {
           setSupportError(t('issueCard.support_error'));
         }
+      } else if (apiErrorCode(err) === 'EMAIL_NOT_VERIFIED') {
+        setSupportError(t('verifyEmail.required'));
+      } else if (apiErrorStatus(err) === 429) {
+        setSupportError(t('limits.rate_limited'));
       } else {
         setSupportError(t('issueCard.support_error'));
       }
@@ -177,7 +184,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
+    if (!newComment.trim() || commentTooLong) return;
 
     setIsSubmitting(true);
     try {
@@ -189,6 +196,10 @@ export default function IssueCard({ issue }: IssueCardProps) {
       if (isUnauthorizedError(err)) {
         setSessionLost(true);
         toast.error(t('issueCard.comment_signin'));
+      } else if (apiErrorCode(err) === 'EMAIL_NOT_VERIFIED') {
+        toast.error(t('verifyEmail.required'));
+      } else if (apiErrorStatus(err) === 429) {
+        toast.error(t('limits.rate_limited'));
       } else {
         toast.error(t('issueCard.comment_error'));
       }
@@ -603,6 +614,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               <Link href="/login" style={{ color: '#2563eb', fontWeight: 600 }}>{t('common.sign_in')}</Link>
             </p>
           ) : (
+          <>
           <form onSubmit={handleCommentSubmit} style={{
             display: 'flex', gap: 10, alignItems: 'center',
           }}>
@@ -623,13 +635,13 @@ export default function IssueCard({ issue }: IssueCardProps) {
             />
             <button
               type="submit"
-              disabled={isSubmitting || !newComment.trim()}
+              disabled={isSubmitting || !newComment.trim() || commentTooLong}
               style={{
                 width: 40, height: 40, borderRadius: '50%',
                 border: 'none', background: '#2563eb', color: 'white',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: isSubmitting || !newComment.trim() ? 'not-allowed' : 'pointer',
-                opacity: isSubmitting || !newComment.trim() ? 0.5 : 1,
+                cursor: isSubmitting || !newComment.trim() || commentTooLong ? 'not-allowed' : 'pointer',
+                opacity: isSubmitting || !newComment.trim() || commentTooLong ? 0.5 : 1,
                 transition: 'all 0.2s',
                 flexShrink: 0,
               }}
@@ -637,6 +649,8 @@ export default function IssueCard({ issue }: IssueCardProps) {
               <Send size={16} />
             </button>
           </form>
+          <CharCounter value={newComment} limit="comment" />
+          </>
           )}
         </div>
       )}

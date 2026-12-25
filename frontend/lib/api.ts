@@ -286,6 +286,7 @@ export interface SessionUser {
   ward_number: number | null;
   preferred_lang: string;
   is_verified: boolean;
+  email_verified?: boolean;
   role: string;
   created_at: string;
   permissions?: string[];
@@ -347,9 +348,28 @@ export async function login(data: { identifier: string; password: string; roleTy
   return { data: result };
 }
 
-export async function register(data: { full_name: string; email: string; phone: string; password: string }) {
-  const result = await apiRequest<{ user: SessionUser; permissions: string[] }>('/api/auth/register', { method: 'POST', body: data });
-  storeSessionHints(result.user);
+/** Creates a pending account. Nobody is signed in by this: the emailed code and the password finish it. */
+export async function register(data: { full_name: string; email: string; phone: string; password: string; preferred_lang?: string }) {
+  const result = await apiRequest<{ message: string }>('/api/auth/register', { method: 'POST', body: data });
+  return { data: result };
+}
+
+// ── Email verification ──────────────────────────────────────────────────────
+// The server emails the code to the address on the account. It is never sent to the browser.
+// Signed in: nothing extra is sent. Signed out: the email and password of the account are
+// sent too, and a successful verification signs the person in.
+export type EmailCredentials = { email: string; password: string };
+
+export async function sendEmailCode(credentials?: EmailCredentials) {
+  const result = await apiRequest<{ message: string; resend_after_seconds: number; expires_in_minutes: number }>(
+    '/api/auth/email/send-code', { method: 'POST', body: credentials });
+  return { data: result };
+}
+
+export async function verifyEmailCode(code: string, credentials?: EmailCredentials) {
+  const result = await apiRequest<{ message: string; user: SessionUser }>(
+    '/api/auth/email/verify', { method: 'POST', body: { code, ...credentials } });
+  if (result.user) storeSessionHints(result.user);
   return { data: result };
 }
 
@@ -502,6 +522,15 @@ export async function verifyReport(id: string | number, is_valid: boolean, remar
 // Failures are never hidden behind local data: callers get the error and show it.
 export function apiErrorStatus(err: unknown): number | undefined {
   return (err as { response?: { status?: number } })?.response?.status;
+}
+
+/** The machine-readable `code` the server sends with some errors (for example EMAIL_NOT_VERIFIED). */
+export function apiErrorCode(err: unknown): string | undefined {
+  return (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+}
+
+export function apiErrorData(err: unknown): Record<string, any> | undefined {
+  return (err as { response?: { data?: Record<string, any> } })?.response?.data;
 }
 
 export function isUnauthorizedError(err: unknown): boolean {

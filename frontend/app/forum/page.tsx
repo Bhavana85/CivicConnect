@@ -4,10 +4,13 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import SampleDataNotice from '@/components/SampleDataNotice';
+import CharCounter from '@/components/CharCounter';
+import { isTooLong } from '@/lib/limits';
 import { useTranslation } from 'react-i18next';
 import IssueCard from '@/components/IssueCard';
 import ProfileSetup from '@/components/ProfileSetup';
-import { getReports, getForumPosts, createForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus } from '@/lib/api';
+import { getReports, getForumPosts, createForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
+import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import toast from 'react-hot-toast';
 import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Users, Hash, ArrowRight, Video } from 'lucide-react';
 
@@ -153,8 +156,12 @@ export default function ForumPage() {
     if (isUnauthorizedError(err)) {
       setSessionLost(true);
       toast.error(t('forum.signin_to_post'));
+    } else if (apiErrorCode(err) === 'EMAIL_NOT_VERIFIED') {
+      toast.error(t('verifyEmail.required'));
     } else if (apiErrorStatus(err) === 403) {
       toast.error(t('forum.verification_required'));
+    } else if (apiErrorStatus(err) === 429) {
+      toast.error(t('limits.rate_limited'));
     } else {
       toast.error(t(fallbackKey));
     }
@@ -162,7 +169,7 @@ export default function ForumPage() {
 
   const handleReplySubmit = async (postId: string) => {
     const text = replyTexts[postId]?.trim();
-    if (!text) return;
+    if (!text || isTooLong(text, 'forum_reply')) return;
     setReplySubmitting(postId);
     try {
       await createForumPost({ body: text, parent_id: postId });
@@ -181,7 +188,7 @@ export default function ForumPage() {
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBody.trim()) return;
+    if (!newBody.trim() || isTooLong(newBody, 'forum_post') || isTooLong(newTitle, 'forum_title')) return;
     setPostSubmitting(true);
     try {
       await createForumPost({ 
@@ -322,6 +329,7 @@ export default function ForumPage() {
       )}
 
       <div className="page-container" style={{ paddingTop: 24, paddingBottom: 64 }}>
+        <EmailVerifyNotice />
         {/* ── Page Header ── */}
         <div className="page-header animate-fade-in-up">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingBottom: 28 }}>
@@ -429,6 +437,7 @@ export default function ForumPage() {
                   onFocus={(e) => { e.target.style.borderColor = '#2563eb'; e.target.style.background = 'white'; }}
                   onBlur={(e) => { e.target.style.borderColor = '#e2e8f0'; e.target.style.background = '#f8fafc'; }}
                 />
+                <CharCounter value={newTitle} limit="forum_title" />
               </div>
               <div>
                 <label style={{
@@ -450,6 +459,7 @@ export default function ForumPage() {
                   onFocus={(e) => { e.target.style.borderColor = '#2563eb'; e.target.style.background = 'white'; }}
                   onBlur={(e) => { e.target.style.borderColor = '#e2e8f0'; e.target.style.background = '#f8fafc'; }}
                 />
+                <CharCounter value={newBody} limit="forum_post" />
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                 <button type="button" onClick={() => setShowNewPost(false)} style={{
@@ -457,7 +467,7 @@ export default function ForumPage() {
                   background: 'white', color: '#64748b', fontWeight: 600, fontSize: '0.85rem',
                   cursor: 'pointer', transition: 'all 0.2s',
                 }}>Cancel</button>
-                <button type="submit" disabled={postSubmitting} className="btn-primary" style={{
+                <button type="submit" disabled={postSubmitting || isTooLong(newBody, 'forum_post') || isTooLong(newTitle, 'forum_title')} className="btn-primary" style={{
                   display: 'flex', alignItems: 'center', gap: 6,
                   opacity: postSubmitting ? 0.7 : 1,
                 }}>
@@ -807,7 +817,7 @@ export default function ForumPage() {
                         />
                         <button
                           onClick={() => handleReplySubmit(String(post.id))}
-                          disabled={replySubmitting === String(post.id) || !(replyTexts[String(post.id)]?.trim())}
+                          disabled={replySubmitting === String(post.id) || !(replyTexts[String(post.id)]?.trim()) || isTooLong(replyTexts[String(post.id)] || '', 'forum_reply')}
                           style={{
                             width: 40, height: 40, borderRadius: '50%',
                             border: 'none', background: '#2563eb', color: 'white',
@@ -822,6 +832,7 @@ export default function ForumPage() {
                         </button>
                       </div>
                       )}
+                      {signedIn && <CharCounter value={replyTexts[String(post.id)] || ''} limit="forum_reply" />}
                     </div>
                   )}
                 </div>

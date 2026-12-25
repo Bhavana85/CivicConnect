@@ -1,0 +1,78 @@
+/**
+ * CivicConnect: size and rate limits for what users can submit.
+ *
+ * The frontend keeps a copy of the text limits in frontend/lib/limits.ts so it can show
+ * counters; a backend test compares the two files so they cannot drift apart.
+ *
+ * Text is counted in Unicode code points, not UTF-16 units, so emoji count as one.
+ * Kannada conjuncts are several code points, which is why the limits are generous.
+ * Every text limit is below the database column size (title 255, address 500).
+ */
+
+'use strict';
+
+const TEXT_LIMITS = {
+  complaint_title: 150,
+  complaint_description: 2000,
+  complaint_address: 300,
+  comment: 1000,
+  forum_title: 150,
+  forum_post: 2000,
+  forum_reply: 1000,
+  remark: 500,
+  resolution: 2000,
+};
+
+const MINUTES = 60 * 1000;
+
+// Per signed-in user, not per IP. Each limit is several times what a person does by hand.
+const RATE_LIMITS = {
+  complaints: { windowMs: 60 * MINUTES, max: 10, what: 'complaints' },
+  comments: { windowMs: 15 * MINUTES, max: 30, what: 'comments' },
+  forum: { windowMs: 15 * MINUTES, max: 20, what: 'forum posts' },
+  support: { windowMs: 15 * MINUTES, max: 60, what: 'support or upvote actions' },
+};
+
+// Request bodies are small JSON unless the route carries an image (a base64 data URL).
+const JSON_LIMIT_DEFAULT = '32kb';
+const JSON_LIMIT_IMAGE = '10mb';
+
+const IMAGE_BODY_ROUTES = [
+  { method: 'POST', pattern: /^\/api\/reports\/?$/ },
+  { method: 'PATCH', pattern: /^\/api\/reports\/[^/]+\/(status|resolve)\/?$/ },
+];
+
+function usesImageBody(req) {
+  return IMAGE_BODY_ROUTES.some((route) => route.method === req.method && route.pattern.test(req.path));
+}
+
+// Email verification codes. The daily cap protects the EmailJS monthly quota: the free plan
+// allows 200 emails a month, and 6 a day is about 180 a month. Set EMAIL_DAILY_CAP in
+// backend/.env to match your plan. The day is a UTC day.
+const EMAIL_CODE = {
+  ttlMs: 10 * MINUTES,
+  maxAttempts: 5,
+  cooldownMs: 60 * 1000,
+  perUserPerHour: 5,
+  defaultDailyCap: 6,
+};
+
+function emailDailyCap(env = process.env) {
+  const value = Number(env.EMAIL_DAILY_CAP);
+  return Number.isInteger(value) && value >= 0 ? value : EMAIL_CODE.defaultDailyCap;
+}
+
+const MAX_PAGE_SIZE = 100;
+const MAX_NEARBY_RADIUS_M = 50000;
+
+module.exports = {
+  TEXT_LIMITS,
+  RATE_LIMITS,
+  JSON_LIMIT_DEFAULT,
+  JSON_LIMIT_IMAGE,
+  MAX_PAGE_SIZE,
+  MAX_NEARBY_RADIUS_M,
+  EMAIL_CODE,
+  emailDailyCap,
+  usesImageBody,
+};

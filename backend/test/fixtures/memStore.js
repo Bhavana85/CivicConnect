@@ -23,19 +23,19 @@ const store = {
       id: 1, full_name: 'Senior Administrator', email: 'admin@example.test',
       phone: '9000000001', password_hash: hash(passwords.admin), ward_number: null,
       preferred_lang: 'en', is_verified: true, role: 'admin', is_active: true, token_version: 0,
-      created_at: new Date().toISOString(),
+      email_verified_at: new Date().toISOString(), created_at: new Date().toISOString(),
     },
     {
       id: 2, full_name: 'Test Citizen', email: 'citizen@example.test',
       phone: '9000000002', password_hash: hash(passwords.citizen), ward_number: 73,
       preferred_lang: 'en', is_verified: true, role: 'citizen', is_active: true, token_version: 0,
-      created_at: new Date().toISOString(),
+      email_verified_at: new Date().toISOString(), created_at: new Date().toISOString(),
     },
     {
       id: 3, full_name: 'Government Officer', email: 'officer@example.test',
       phone: '9000000003', password_hash: hash(passwords.government), ward_number: 73,
       preferred_lang: 'en', is_verified: true, role: 'government', is_active: true, token_version: 0,
-      created_at: new Date().toISOString(),
+      email_verified_at: new Date().toISOString(), created_at: new Date().toISOString(),
     },
   ],
   reports: [

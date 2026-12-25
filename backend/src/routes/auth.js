@@ -4,8 +4,10 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const userStore = require('../models/userStore');
 const otpDelivery = require('../services/otpDelivery');
+const emailVerification = require('../services/emailVerification');
+const signup = require('../services/signup');
 const { validatePassword } = require('../services/passwordPolicy');
-const { authMiddleware, resolveSession } = require('../middleware/authMiddleware');
+const { authMiddleware, optionalAuth, resolveSession } = require('../middleware/authMiddleware');
 const { SECTION_ROLES, permissionsFor } = require('../middleware/permissions');
 const { setSessionCookie, clearSessionCookie, readSessionCookie } = require('../services/session');
 
@@ -68,6 +70,22 @@ const otpVerifyLimiter = rateLimit({
   message: { error: 'Too many verification attempts. Please wait 15 minutes.' },
 });
 
+// Verifying an email without a session is open to anyone who knows an address, so failures
+// are counted per address and per client. Signed-in users skip these (the code has its own
+// attempt limit).
+const tooManyVerifications = { error: 'Too many attempts. Please try again in 15 minutes.', code: 'EMAIL_VERIFY_LIMITED' };
+const verifyIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 30, skipSuccessfulRequests: true,
+  standardHeaders: true, legacyHeaders: false, message: tooManyVerifications,
+});
+const verifyAccountLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES, max: 8, skipSuccessfulRequests: true,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `email-verify:${normalizeEmail(req.body?.email)}`,
+  message: tooManyVerifications,
+});
+const unlessSignedIn = (limiter) => (req, res, next) => (req.user ? next() : limiter(req, res, next));
+
 // ── Validation ───────────────────────────────────────────────────────────────
 function normalizePhone(phone) {
   return String(phone ?? '').replace(/\D/g, '');
@@ -97,6 +115,12 @@ function getDummyHash() {
 }
 
 // ── POST /api/auth/register ───────────────────────────────────────────────────
+// Never signs the user in and never reveals whether the email already has an account. The
+// citizen enters the emailed code, with their password, on the verification page (see
+// services/signup.js for what happens to new, unverified and existing emails).
+const SIGNUP_ANSWER = 'If this email address can be used, we have sent a message to it. '
+  + 'Enter the 6-digit code from that message on the next page to finish creating your account.';
+
 router.post('/register', registerLimiter, async (req, res) => {
   const { full_name, email, phone, password, ward_number, preferred_lang } = req.body ?? {};
   if (!full_name || !email || !phone || !password) {
@@ -120,7 +144,7 @@ router.post('/register', registerLimiter, async (req, res) => {
   }
 
   try {
-    const user = await userStore.createCitizen({
+    await signup.signUp({
       full_name: String(full_name).trim(),
       email: normalizeEmail(email),
       phone: normalizedPhone,
@@ -128,11 +152,10 @@ router.post('/register', registerLimiter, async (req, res) => {
       ward_number: Number.isInteger(ward_number) ? ward_number : null,
       preferred_lang: preferred_lang === 'kn' ? 'kn' : 'en',
     });
-    setSessionCookie(res, user);
-    res.status(201).json({ user: userStore.toPublicUser(user), permissions: permissionsFor(user.role) });
+    res.status(202).json({ message: SIGNUP_ANSWER });
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'Email or phone number already registered.' });
+    if (err instanceof emailVerification.VerificationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
     }
     console.error('Registration failed:', err.message);
     res.status(500).json({ error: 'Registration failed.' });
@@ -192,6 +215,52 @@ router.post('/logout', async (req, res) => {
 // ── GET /api/auth/me ──────────────────────────────────────────────────────────
 router.get('/me', authMiddleware, (req, res) => {
   res.json({ user: userStore.toPublicUser(req.user), permissions: permissionsFor(req.user.role) });
+});
+
+// ── Email verification ────────────────────────────────────────────────────────
+// The code is sent to the email on the account and is never returned in a response.
+function sendVerificationError(res, err) {
+  if (err instanceof emailVerification.VerificationError) {
+    return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+  }
+  console.error('Email verification failed:', err.message);
+  return res.status(500).json({ error: 'Email verification failed.' });
+}
+
+router.post('/email/send-code', optionalAuth, unlessSignedIn(verifyIpLimiter), unlessSignedIn(verifyAccountLimiter), async (req, res) => {
+  try {
+    const { email, password } = req.body ?? {};
+    const user = req.user ?? await emailVerification.authenticateForVerification(email, password);
+    const result = await emailVerification.requestCode(user);
+    res.json({ message: 'We sent a verification code to your email address.', ...result });
+  } catch (err) {
+    sendVerificationError(res, err);
+  }
+});
+
+router.post('/email/verify', optionalAuth, unlessSignedIn(verifyIpLimiter), unlessSignedIn(verifyAccountLimiter), async (req, res) => {
+  const { code, email, password } = req.body ?? {};
+  if (typeof code !== 'string' || !OTP_PATTERN.test(code)) {
+    return res.status(400).json({ error: 'A 6-digit code is required.', code: 'EMAIL_CODE_FORMAT' });
+  }
+  try {
+    if (req.user) {
+      await emailVerification.verifyCode(req.user, code);
+      const fresh = await userStore.findById(req.user.id);
+      return res.json({ message: 'Your email address is verified.', user: userStore.toPublicUser(fresh) });
+    }
+    // Nobody is signed in: the account's password proves who is entering the code. On success
+    // they are signed in, since they have just shown both the password and the email.
+    const verified = await emailVerification.verifyWithCredentials({ email, password, code });
+    setSessionCookie(res, verified);
+    res.json({
+      message: 'Your email address is verified.',
+      user: userStore.toPublicUser(verified),
+      permissions: permissionsFor(verified.role),
+    });
+  } catch (err) {
+    sendVerificationError(res, err);
+  }
 });
 
 // ── POST /api/auth/request-otp ────────────────────────────────────────────────

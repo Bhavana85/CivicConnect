@@ -170,7 +170,7 @@ export POSTGRES_PASSWORD='<choose-a-password>'      # PowerShell: $env:POSTGRES_
 docker-compose up -d db
 ```
 
-This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–011 (except 003, which the API does not use).
+This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–012 (except 003, which the API does not use).
 
 > **Sample data is a placeholder.** `database/seed.sql` still contains Bengaluru sample budget items, alerts and complaints. Bagalkot ward and department data has not been added yet, and no Bagalkot ward list is included in this repository.
 
@@ -192,6 +192,29 @@ FRONTEND_URL=http://localhost:3000
 ```
 
 The server refuses to start if `JWT_SECRET` is missing or weak, or if `DEMO_DATABASE_URL` does not point at `civicconnect_demo` as `civicconnect_demo_app`. `DATABASE_URL` is used only by the `migrate` and `set-password` scripts, which accept only the `civicconnect_test` database.
+
+#### Email verification (EmailJS)
+
+Citizens must confirm their email with a 6-digit code before they can report issues, comment, support or post in the forum. The backend sends the code through the EmailJS REST API (no extra package). Put these four values **only in `backend/.env`**; they are never sent to the browser and must not get a `NEXT_PUBLIC_` name:
+
+```env
+EMAILJS_SERVICE_ID=
+EMAILJS_TEMPLATE_ID=
+EMAILJS_PUBLIC_KEY=
+EMAILJS_PRIVATE_KEY=
+EMAIL_CODE_SECRET=
+# EMAIL_DAILY_CAP=6
+```
+
+`EMAIL_CODE_SECRET` keys the hash of each emailed code and is separate from `JWT_SECRET`. Generate your own (at least 32 characters; if it is empty the site treats email as not set up):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+In EmailJS, connect the sending Gmail account as the email service (its address is not stored in this code). Make a template whose recipient ("To Email") is `{{to_email}}` and whose body is just `{{message}}`: the backend builds the full text of every email and sends only those two values. Switch on *Account → Security → Allow EmailJS API for non-browser applications*.
+
+Sign-up never signs anyone in. The new account must be confirmed with the emailed code **and its password** on `/verify-email`. Signing up again with the email of an account that was never verified replaces that account (old codes cancelled, old sessions ended); an existing, verified, government or admin account is never changed, and its owner gets a notice email instead. EmailJS allows 1 request per second (the backend queues sends) and the free plan allows 200 emails a month, so the site sends at most `EMAIL_DAILY_CAP` (default 6) a day. If EmailJS is not set up or a send fails, citizens see a clear error and stay unverified; verification is never skipped. Migration `012_email_verification.sql` must be applied before starting this version of the API on an existing database.
 
 ### 4. Install Dependencies & Start Backend
 
@@ -290,6 +313,8 @@ CivicConnect/
 |--------|----------|-------------|
 | `POST` | `/api/auth/register` | Register a new citizen |
 | `POST` | `/api/auth/login` | Login & receive JWT |
+| `POST` | `/api/auth/email/send-code` | Email a verification code to the signed-in citizen |
+| `POST` | `/api/auth/email/verify` | Confirm the emailed 6-digit code |
 | `GET` | `/api/auth/users` | List all users (admin) |
 | `DELETE` | `/api/auth/users/:id` | Remove a user (admin) |
 
