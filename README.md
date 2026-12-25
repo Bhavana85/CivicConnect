@@ -54,7 +54,7 @@ export POSTGRES_PASSWORD='<choose-a-password>'     # PowerShell: $env:POSTGRES_P
 docker compose up -d db
 ```
 
-The first start of an empty volume loads the schema, the sample data and migrations 001–015 (003 is not used).
+The first start of an empty volume loads the schema, the sample data and migrations 001–016 (003 is not used).
 
 ### 3. Settings
 
@@ -144,7 +144,7 @@ All from the repository root unless noted. Read a script's header before running
 |---|---|
 | Reset an officer's or administrator's password | `npm run reset-staff-password -- <email>` in `backend/` |
 | Replace old Bengaluru sample rows | `database/maintenance/replace_sample_data_demo.ps1` |
-| Upgrade an older database | `database/maintenance/apply_012_demo.ps1` to `apply_015_demo.ps1`, in order |
+| Upgrade an older database | `database/maintenance/apply_012_demo.ps1` to `apply_016_demo.ps1`, in order |
 
 ## Tests
 

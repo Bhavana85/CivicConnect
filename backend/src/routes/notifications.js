@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../models/db');
 const { authMiddleware } = require('../middleware/authMiddleware');
 
-const { idParam } = require('../middleware/validation');
+const { idParam, pagination } = require('../middleware/validation');
 
 const router = express.Router();
 
@@ -15,16 +15,21 @@ router.param('id', idParam('notification'));
 // unchanged: an unresolvable principal simply matches no rows.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// The in-memory test store uses numbers for user ids.
 function dbUserId(req) {
   const id = req.user && req.user.id;
+  if (db.isInMemory) return id ?? null;
   return typeof id === 'string' && UUID_RE.test(id) ? id : null;
 }
 
 // ── GET /api/notifications ────────────────────────────────────────────────────
 // Get paginated notifications for the authenticated user
 router.get('/', authMiddleware, async (req, res) => {
-  const { page = 1, limit = 20, unread_only = 'false' } = req.query;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
+  const paging = pagination(req.query);
+  if (!paging) return res.status(400).json({ error: 'page and limit must be positive whole numbers.' });
+  const { page, limit } = paging;
+  const { unread_only = 'false' } = req.query;
+  const offset = (page - 1) * limit;
   const userId = dbUserId(req);
 
   try {
@@ -38,14 +43,14 @@ router.get('/', authMiddleware, async (req, res) => {
       notifications.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       
       const total = notifications.length;
-      const paginated = notifications.slice(offset, offset + parseInt(limit));
+      const paginated = notifications.slice(offset, offset + limit);
       
       return res.json({
         notifications: paginated,
         total,
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total_pages: Math.ceil(total / parseInt(limit)),
+        page,
+        limit,
+        total_pages: Math.ceil(total / limit),
       });
     }
 
@@ -55,7 +60,7 @@ router.get('/', authMiddleware, async (req, res) => {
     if (!userId) {
       return res.json({
         notifications: [], total: 0,
-        page: parseInt(page), limit: parseInt(limit), total_pages: 0,
+        page, limit, total_pages: 0,
       });
     }
 
@@ -65,7 +70,7 @@ router.get('/', authMiddleware, async (req, res) => {
        WHERE user_id = $1 ${unreadFilter}
        ORDER BY created_at DESC
        LIMIT $2 OFFSET $3`,
-      [userId, parseInt(limit), offset]
+      [userId, limit, offset]
     );
 
     const countResult = await db.query(
@@ -76,9 +81,9 @@ router.get('/', authMiddleware, async (req, res) => {
     res.json({
       notifications: result.rows,
       total: parseInt(countResult.rows[0]?.count || 0),
-      page: parseInt(page),
-      limit: parseInt(limit),
-      total_pages: Math.ceil(parseInt(countResult.rows[0]?.count || 0) / parseInt(limit)),
+      page,
+      limit,
+      total_pages: Math.ceil(parseInt(countResult.rows[0]?.count || 0) / limit),
     });
   } catch (err) {
     console.error(err);
@@ -126,8 +131,8 @@ router.patch('/:id/read', authMiddleware, async (req, res) => {
     if (db.isInMemory) {
       const notifications = db.store.notifications || [];
       const notification = notifications.find(n => n.id == notificationId);
-      if (!notification) return res.status(404).json({ error: 'Notification not found.' });
-      if (notification.user_id !== userId) return res.status(403).json({ error: 'Forbidden: Not your notification.' });
+      // Another person's notification looks the same as a missing one, as with PostgreSQL.
+      if (!notification || notification.user_id !== userId) return res.status(404).json({ error: 'Notification not found.' });
       if (notification.is_read) return res.json({ notification }); // Already read
       notification.is_read = true;
       notification.read_at = new Date().toISOString();

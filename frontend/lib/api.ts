@@ -957,28 +957,29 @@ export interface FeedbackListItem extends Feedback {
 
 export interface Notification {
   id: number | string;
-  user_id: number;
-  report_id: string | null;
+  report_id: number | string | null;
   notification_type: string;
   title: string;
   message: string;
   is_read: boolean;
-  read_at: string | null;
   created_at: string;
 }
 
-export type NotificationType =
-  | 'COMPLAINT_SUBMITTED'
-  | 'COMPLAINT_VERIFIED'
-  | 'COMPLAINT_REJECTED'
-  | 'DEPARTMENT_ASSIGNED'
-  | 'PRIORITY_CHANGED'
-  | 'STATUS_CHANGED'
-  | 'IN_PROGRESS'
-  | 'COMPLAINT_RESOLVED'
-  | 'ADMIN_REMARK'
-  | 'FEEDBACK_SUBMITTED'
-  | string;
+export async function getNotifications(page = 1) {
+  return { data: await apiRequest<{ notifications: Notification[]; page: number; total_pages: number }>(`/api/notifications?page=${page}&limit=10`) };
+}
+
+export async function getUnreadNotificationCount() {
+  return { data: await apiRequest<{ count: number }>('/api/notifications/unread-count') };
+}
+
+export async function markNotificationRead(id: Notification['id']) {
+  return { data: await apiRequest<{ notification: Notification }>(`/api/notifications/${id}/read`, { method: 'PATCH' }) };
+}
+
+export async function markAllNotificationsRead() {
+  return { data: await apiRequest<{ updated: number }>('/api/notifications/read-all', { method: 'PATCH' }) };
+}
 
 // ── Analytics Helpers ───────────────────────────────────────────────────────────
 

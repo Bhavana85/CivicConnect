@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { SHOW_HUB } from '@/lib/features';
 import LanguageSwitcher from './LanguageSwitcher';
+import NotificationBell from './NotificationDropdown';
 import { getCurrentUser, logout } from '../lib/api';
 import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList, User, ChevronDown } from 'lucide-react';
 
@@ -205,6 +206,7 @@ export default function Navbar() {
             </span>
           )}
           <LanguageSwitcher />
+          {verifiedRole === 'citizen' && <NotificationBell />}
           {verifiedRole !== '' && (
           <button
             id="logout-btn"

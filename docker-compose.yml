@@ -7,7 +7,7 @@ version: '3.9'
 #
 # On the first start of an empty volume, PostgreSQL runs the files in
 # /docker-entrypoint-initdb.d in alphabetical order: the base schema, the sample
-# data, then migrations 001-015 (003 is left out; the API does not use its columns).
+# data, then migrations 001-016 (003 is left out; the API does not use its columns).
 # Init scripts run only once. To re-run them the volume must be removed, which
 # deletes the data, so do that deliberately.
 
@@ -40,6 +40,7 @@ services:
       - ./database/migrations/013_password_reset_codes.sql:/docker-entrypoint-initdb.d/03_013_password_reset_codes.sql:ro
       - ./database/migrations/014_user_area_type.sql:/docker-entrypoint-initdb.d/03_014_user_area_type.sql:ro
       - ./database/migrations/015_change_records.sql:/docker-entrypoint-initdb.d/03_015_change_records.sql:ro
+      - ./database/migrations/016_notification_access.sql:/docker-entrypoint-initdb.d/03_016_notification_access.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U civicconnect_demo_app -d civicconnect_demo"]
       interval: 10s

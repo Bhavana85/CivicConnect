@@ -969,13 +969,31 @@ router.patch('/:id/department', authMiddleware, requirePermission('complaints.as
   }
 });
 
-// Changes a complaint's status and writes its history entry in one transaction.
+// Tells the reporter about a status change. The message is the new status code, which the
+// web app shows in the reader's language. Nothing is sent by email.
+function memoryNotification(report, status) {
+  if (!report.user_id) return;
+  (db.store.notifications ||= []).push({
+    id: ++db.store.nextId,
+    user_id: report.user_id,
+    report_id: report.id,
+    notification_type: 'STATUS_CHANGED',
+    title: report.title,
+    message: status,
+    is_read: false,
+    read_at: null,
+    created_at: new Date().toISOString(),
+  });
+}
+
+// Changes a complaint's status, writes its history entry and notifies its reporter in one
+// transaction.
 // The row lock makes simultaneous requests take turns, so each is checked against
 // the status the previous one left. clock_timestamp() is read after that lock, so
 // history keeps the real order. Refusals are returned, and commit nothing.
 function applyStatusChange(reportId, targetStatus, user, { remark, resolution, assignedTo, afterPhotoUrl }) {
   return db.transaction(async (client) => {
-    const currentRes = await client.query('SELECT status FROM reports WHERE id = $1 FOR UPDATE', [reportId]);
+    const currentRes = await client.query('SELECT status, user_id, title FROM reports WHERE id = $1 FOR UPDATE', [reportId]);
     if (!currentRes.rows.length) return { httpStatus: 404, error: 'Report not found.' };
 
     const currentStatus = normalizeStatus(currentRes.rows[0].status);
@@ -1007,6 +1025,15 @@ function applyStatusChange(reportId, targetStatus, user, { remark, resolution, a
        RETURNING id, report_id, old_status, new_status, remark, changed_by, changed_by_name, changed_by_role, changed_at`,
       [reportId, currentStatus, targetStatus, historyRemark(remark, resolution), user.id, user.full_name, user.role]
     );
+
+    const { user_id: reporterId, title } = currentRes.rows[0];
+    if (reporterId) {
+      await client.query(
+        `INSERT INTO notifications (user_id, report_id, notification_type, title, message)
+         VALUES ($1, $2, 'STATUS_CHANGED', LEFT($3, 255), $4)`,
+        [reporterId, reportId, title, targetStatus]
+      );
+    }
 
     return { report: updateRes.rows[0], history_entry: historyRes.rows[0] };
   });
@@ -1075,6 +1102,7 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
       };
       if (!db.store.report_status_history) db.store.report_status_history = [];
       db.store.report_status_history.push(historyEntry);
+      memoryNotification(report, targetStatus);
 
       return res.json({
         report: {
@@ -1134,6 +1162,8 @@ router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manag
       report.resolved_at = new Date().toISOString();
       report.resolution_description = resolution.text;
       report.updated_at = new Date().toISOString();
+
+      memoryNotification(report, 'RESOLVED');
 
       if (!db.store.report_status_history) db.store.report_status_history = [];
       db.store.report_status_history.push({
