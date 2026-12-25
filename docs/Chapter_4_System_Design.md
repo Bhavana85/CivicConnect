@@ -1229,7 +1229,7 @@ The migrations record the actual growth of the design:
 | 007 | Created the `feedback` table with the rating range check and a unique constraint preventing a second rating |
 | 008 | Widened the notification type constraint to permit `FEEDBACK_SUBMITTED`, which the notification service emits but the earlier constraint would have rejected |
 
-A seed script provides realistic demonstration data: budget rows for six departments, two bilingual civic alerts, and complaints at Bengaluru coordinates. The schema also defines a trigger function that sets `updated_at` automatically on every update to `users`, `reports`, and `forum_posts`, so the application never has to manage that column.
+A seed script provides realistic demonstration data: budget rows for six departments, two bilingual civic alerts, and complaints at Bagalkot coordinates, all marked as samples. The schema also defines a trigger function that sets `updated_at` automatically on every update to `users`, `reports`, and `forum_posts`, so the application never has to manage that column.
 
 ### 5. Backend Development
 

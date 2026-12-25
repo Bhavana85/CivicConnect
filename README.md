@@ -172,7 +172,7 @@ docker-compose up -d db
 
 This starts a **PostgreSQL 15 + PostGIS 3.4** container with the database `civicconnect_demo` and the role `civicconnect_demo_app`. These are the only names the API server accepts. On the first start of an empty volume it runs `database/schema.sql`, `database/seed.sql` and migrations 001–012 (except 003, which the API does not use).
 
-> **Sample data is a placeholder.** `database/seed.sql` still contains Bengaluru sample budget items, alerts and complaints. Bagalkot ward and department data has not been added yet, and no Bagalkot ward list is included in this repository.
+> **Sample data is made up.** `database/seed.sql` loads budget items, alerts and complaints marked "Sample", placed in Bagalkot. None of it is official. A database seeded earlier with the Bengaluru rows can be updated with `database/maintenance/replace_sample_data_demo.ps1`, which backs up first, previews, and changes nothing if a seed row has been used. Bagalkot ward and department data has not been added yet, and no Bagalkot ward list is included in this repository.
 
 ### 3. Configure Backend Environment
 
