@@ -44,6 +44,8 @@ export default function ForumPage() {
   const [replyTexts, setReplyTexts] = useState<Record<string, string>>({});
   const [replySubmitting, setReplySubmitting] = useState<string | null>(null);
   const [upvoteBusy, setUpvoteBusy] = useState<string | null>(null);
+  // Why an upvote was not sent: the visitor is signed out, or signed in without a verified email.
+  const [upvoteHint, setUpvoteHint] = useState<{ postId: string; kind: 'signin' | 'verify' } | null>(null);
   const [upvotedPosts, setUpvotedPosts] = useState<Set<string>>(new Set());
   const [showCommunityGate, setShowCommunityGate] = useState(false);
   const [communityInput, setCommunityInput] = useState('');
@@ -91,19 +93,20 @@ export default function ForumPage() {
 
   useEffect(() => {
     setMounted(true);
-    setHasSessionHint(Boolean(localStorage.getItem('cc_user_role')));
-    const isSetup = localStorage.getItem('cc_user_name');
-    if (!isSetup) setShowProfileSetup(true);
-    
-    const role = localStorage.getItem('cc_user_role') || 'citizen';
+    const roleHint = localStorage.getItem('cc_user_role');
+    setHasSessionHint(Boolean(roleHint));
+    // The profile prompt is only for someone who is signed in but has no name on record.
+    if (roleHint && !localStorage.getItem('cc_user_name')) setShowProfileSetup(true);
+
+    const role = roleHint || 'citizen';
     setUserRole(role);
     const wardStr = localStorage.getItem('cc_user_ward');
     const ward = wardStr ? parseInt(wardStr) : null;
     setUserWard(ward);
     
-    if (role === 'citizen' && !ward) {
-      setShowCommunityGate(true);
-    } else if (role === 'citizen' && ward) {
+    // Choosing a ward only narrows what is shown. It is optional, never a gate: without one,
+    // every community is listed, and upvoting does not depend on it.
+    if (role === 'citizen' && ward) {
       setSelectedWard(ward);
       fetchData(ward);
     } else {
@@ -173,6 +176,8 @@ export default function ForumPage() {
   // upvoted, so the count is left alone and the button just shows the voted state.
   const handleUpvote = async (postId: string) => {
     if (upvoteBusy || upvotedPosts.has(postId)) return;
+    if (!signedIn) { setUpvoteHint({ postId, kind: 'signin' }); return; }
+    setUpvoteHint(null);
     setUpvoteBusy(postId);
     try {
       const { data } = await upvoteForumPost(postId);
@@ -184,7 +189,9 @@ export default function ForumPage() {
         toast(t('forum.already_upvoted'));
       } else if (isUnauthorizedError(err)) {
         setSessionLost(true);
-        toast.error(t('forum.signin_to_upvote'));
+        setUpvoteHint({ postId, kind: 'signin' });
+      } else if (apiErrorCode(err) === 'EMAIL_NOT_VERIFIED') {
+        setUpvoteHint({ postId, kind: 'verify' });
       } else {
         explainPostFailure(err, 'forum.upvote_error');
       }
@@ -331,6 +338,13 @@ export default function ForumPage() {
             >
               Join Community <ArrowRight size={18} />
             </button>
+            <button
+              type="button"
+              onClick={() => setShowCommunityGate(false)}
+              style={{ marginTop: 12, background: 'transparent', border: 'none', color: '#64748b', fontSize: '0.85rem', cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              {t('forum.not_now')}
+            </button>
 
             <div style={{ marginTop: 20, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
               <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Popular wards:</span>
@@ -375,7 +389,7 @@ export default function ForumPage() {
                     ? `Discuss local issues and connect with your immediate neighbors in Ward ${userWard}.`
                     : t('forum.subtitle', 'View community reports, upvote issues, and join ward discussions')}
               </p>
-              {userRole === 'citizen' && userWard && (
+              {userRole === 'citizen' && (
                 <button 
                   onClick={() => setShowCommunityGate(true)}
                   style={{ 
@@ -384,7 +398,7 @@ export default function ForumPage() {
                     cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 
                   }}
                 >
-                  <Hash size={12} /> Change Ward
+                  <Hash size={12} /> {userWard ? 'Change Ward' : t('forum.choose_ward')}
                 </button>
               )}
             </div>
@@ -693,7 +707,7 @@ export default function ForumPage() {
                     marginTop: 8,
                   }}>
                     {/* Left actions */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         onClick={() => handleUpvote(String(post.id))}
@@ -713,6 +727,17 @@ export default function ForumPage() {
                       >
                         <ThumbsUp size={14} /> <span>{post.upvotes || 0}</span>
                       </button>
+                      {upvoteHint?.postId === String(post.id) && (
+                        <span role="status" style={{ fontSize: '0.82rem', color: '#475569' }}>
+                          {upvoteHint.kind === 'signin' ? t('forum.signin_to_upvote') : t('forum.verify_to_upvote')}{' '}
+                          <Link
+                            href={upvoteHint.kind === 'signin' ? '/login' : '/verify-email'}
+                            style={{ color: '#2563eb', fontWeight: 600 }}
+                          >
+                            {upvoteHint.kind === 'signin' ? t('common.sign_in') : t('verifyEmail.notice_link')}
+                          </Link>
+                        </span>
+                      )}
 
                       {/* Comment toggle */}
                       <button

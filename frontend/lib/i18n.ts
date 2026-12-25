@@ -337,7 +337,10 @@ const en = {
     upvoted: 'Upvoted',
     already_upvoted: 'You have already upvoted this post.',
     upvote_error: 'Could not record your upvote. Please try again.',
-    signin_to_upvote: 'Sign in to upvote.',
+    signin_to_upvote: 'Sign in to upvote this post.',
+    verify_to_upvote: 'Verify your email to upvote.',
+    not_now: 'Not now',
+    choose_ward: 'Choose your ward',
   },
   alerts: {
     title: 'Active Alerts', subtitle: 'Stay informed about your area', noAlerts: 'No active alerts for your area',
@@ -765,7 +768,10 @@ const kn: typeof en = {
     upvoted: 'ಮೇಲ್ಮತ ನೀಡಲಾಗಿದೆ',
     already_upvoted: 'ನೀವು ಈಗಾಗಲೇ ಈ ಪೋಸ್ಟ್‌ಗೆ ಮೇಲ್ಮತ ನೀಡಿದ್ದೀರಿ.',
     upvote_error: 'ನಿಮ್ಮ ಮೇಲ್ಮತ ದಾಖಲಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
-    signin_to_upvote: 'ಮೇಲ್ಮತ ನೀಡಲು ಲಾಗಿನ್ ಮಾಡಿ.',
+    signin_to_upvote: 'ಈ ಪೋಸ್ಟ್‌ಗೆ ಮೇಲ್ಮತ ನೀಡಲು ಲಾಗಿನ್ ಮಾಡಿ.',
+    verify_to_upvote: 'ಮೇಲ್ಮತ ನೀಡಲು ನಿಮ್ಮ ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ.',
+    not_now: 'ಈಗ ಬೇಡ',
+    choose_ward: 'ನಿಮ್ಮ ವಾರ್ಡ್ ಆಯ್ಕೆಮಾಡಿ',
   },
   alerts: {
     title: 'ಸಕ್ರಿಯ ಎಚ್ಚರಿಕೆಗಳು', subtitle: 'ನಿಮ್ಮ ಪ್ರದೇಶದ ಬಗ್ಗೆ ಮಾಹಿತಿ ಪಡೆಯಿರಿ', noAlerts: 'ನಿಮ್ಮ ಪ್ರದೇಶದಲ್ಲಿ ಯಾವುದೇ ಸಕ್ರಿಯ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ',
