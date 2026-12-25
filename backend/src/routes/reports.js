@@ -115,8 +115,18 @@ async function findReportForAccess(id) {
 }
 
 // ── GET /api/reports ─────────────────────────────────────────────────────────
+// Forum view: `include_mine=1` lists every complaint in a public status plus the signed-in
+// user's own complaints at any status (government accounts get no extra reach here), and
+// `mine=1` lists only the user's own. Other people's unreviewed or rejected complaints are
+// never included. Each row says whether it is the caller's own (`is_mine`) and how many
+// comments it has (`comment_count`).
+const flagOn = (value) => value === '1' || value === 'true';
+
 router.get('/', optionalAuth, async (req, res) => {
   const { status, category, ward, priority, sort } = req.query;
+  const wantsMine = flagOn(req.query.mine);
+  const includeMine = wantsMine || flagOn(req.query.include_mine);
+  if (includeMine && !req.user) return res.status(401).json({ error: 'Sign in to see your own complaints.' });
   const paging = pagination(req.query);
   if (!paging) return res.status(400).json({ error: 'page and limit must be whole numbers; a limit above 100 is capped at 100.' });
   const { page, limit } = paging;
@@ -128,7 +138,11 @@ router.get('/', optionalAuth, async (req, res) => {
   try {
     if (db.isInMemory) {
       let reports = [...db.store.reports];
-      if (!isStaff(req.user)) {
+      if (wantsMine) {
+        reports = reports.filter(r => isOwner(r, req.user));
+      } else if (includeMine) {
+        reports = reports.filter(r => PUBLIC_STATUSES.includes(normalizeStatus(r.status)) || isOwner(r, req.user));
+      } else if (!isStaff(req.user)) {
         reports = reports.filter(r => PUBLIC_STATUSES.includes(normalizeStatus(r.status)));
       }
       if (status) {
@@ -154,7 +168,11 @@ router.get('/', optionalAuth, async (req, res) => {
       }
 
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => withoutInlineImages(withApproximateLocation(toVisibleReport(r, req.user), req.user)));
+      const pageOfReports = reports.slice(offset, offset + parseInt(limit)).map(r => ({
+        ...withoutInlineImages(withApproximateLocation(toVisibleReport(r, req.user), req.user)),
+        is_mine: isOwner(r, req.user),
+        comment_count: (db.store.report_comments || []).filter(c => c.report_id == r.id).length,
+      }));
       return res.json({ reports: pageOfReports, total: reports.length, page: parseInt(page), limit: parseInt(limit) });
     }
 
@@ -162,7 +180,14 @@ router.get('/', optionalAuth, async (req, res) => {
     const conditions = [];
     const values = [];
     let i = 1;
-    if (!isStaff(req.user)) {
+    if (wantsMine) {
+      conditions.push(`user_id = $${i++}`);
+      values.push(req.user.id);
+    } else if (includeMine) {
+      conditions.push(`(status = ANY($${i}::varchar[]) OR user_id = $${i + 1})`);
+      values.push(PUBLIC_STATUSES, req.user.id);
+      i += 2;
+    } else if (!isStaff(req.user)) {
       conditions.push(`status = ANY($${i}::varchar[])`);
       values.push(PUBLIC_STATUSES);
       i++;
@@ -188,15 +213,19 @@ router.get('/', optionalAuth, async (req, res) => {
       : `created_at DESC`;
 
     const result = await db.query(
-      `SELECT id, category, title, description, address_text, status, priority, upvotes, ward_number, assigned_to, department,
+      `SELECT id, user_id, category, title, description, address_text, status, priority, upvotes, ward_number, assigned_to, department,
          ${LIST_IMAGE_COLUMNS},
+         (SELECT COUNT(*)::int FROM report_comments c WHERE c.report_id = reports.id) AS comment_count,
          ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng, created_at, updated_at
        FROM reports ${where} ORDER BY ${orderBy} LIMIT $${i++} OFFSET $${i}`,
       [...values, parseInt(limit), offset]
     );
     const countResult = await db.query(`SELECT COUNT(*) FROM reports ${where}`, values);
     res.json({
-      reports: result.rows.map(r => withApproximateLocation(toVisibleReport(r, req.user), req.user)),
+      reports: result.rows.map(r => ({
+        ...withApproximateLocation(toVisibleReport(r, req.user), req.user),
+        is_mine: isOwner(r, req.user),
+      })),
       total: parseInt(countResult.rows[0]?.count || 0),
       page: parseInt(page),
       limit: parseInt(limit),

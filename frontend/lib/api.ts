@@ -299,8 +299,6 @@ function storeSessionHints(user: SessionUser) {
   localStorage.setItem('cc_user_role', user.role);
   localStorage.setItem('cc_user_name', user.full_name || '');
   localStorage.setItem('cc_user_verified', String(user.is_verified));
-  // The ward on the account (chosen at sign-up) is the starting point for the forum view.
-  if (user.ward_number) localStorage.setItem('cc_user_ward', String(user.ward_number));
 }
 
 function clearSessionHints() {

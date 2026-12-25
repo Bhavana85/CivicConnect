@@ -12,32 +12,53 @@ import ProfileSetup from '@/components/ProfileSetup';
 import { getReports, getForumPosts, createForumPost, upvoteForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import toast from 'react-hot-toast';
-import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Users, Hash, ArrowRight, Video } from 'lucide-react';
+import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Video } from 'lucide-react';
 
-type Tab = 'issues' | 'discussions';
+type Tab = 'complaints' | 'general';
 
+const PAGE_SIZE = 10;
+const PUBLIC_STATUSES = ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
+const ALL_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'REJECTED', ...PUBLIC_STATUSES];
+const CATEGORIES = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'other'];
+
+/**
+ * The Forum. "Complaints" lists every complaint in a public status plus the signed-in
+ * citizen's own complaints at any status (the server decides what is visible: nothing here
+ * can widen it). Each complaint opens as the normal complaint card, so its comments are the
+ * same comments the complaint card shows everywhere. "General discussion" holds the
+ * community posts, replies and upvotes. Being signed in is all it takes: there is no
+ * ward or community to join.
+ */
 export default function ForumPage() {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<Tab>('issues');
-  const [issues, setIssues] = useState<any[]>([]);
-  const [forumPosts, setForumPosts] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<Tab>('complaints');
   const [mounted, setMounted] = useState(false);
   const [showProfileSetup, setShowProfileSetup] = useState(false);
-  const [issuesError, setIssuesError] = useState(false);
-  const [postsError, setPostsError] = useState(false);
   // cc_user_* only remembers who was signed in. The server decides; a 401 marks the session as lost.
   const [hasSessionHint, setHasSessionHint] = useState(false);
   const [sessionLost, setSessionLost] = useState(false);
+  const [userRole, setUserRole] = useState('citizen');
+  const signedIn = hasSessionHint && !sessionLost;
+  const isStaff = userRole === 'government' || userRole === 'admin';
+
+  // Complaints
+  const [complaints, setComplaints] = useState<any[]>([]);
+  const [complaintsState, setComplaintsState] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [onlyMine, setOnlyMine] = useState(false);
+
+  // General discussion
+  const [forumPosts, setForumPosts] = useState<any[]>([]);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [postsError, setPostsError] = useState(false);
   const [repliesState, setRepliesState] = useState<Record<string, 'loading' | 'error' | 'ready'>>({});
   const [showNewPost, setShowNewPost] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [postSubmitting, setPostSubmitting] = useState(false);
-  const [userRole, setUserRole] = useState('citizen');
-  const [userWard, setUserWard] = useState<number | null>(null);
-  const [selectedWard, setSelectedWard] = useState<number | 'all'>('all');
-  const [availableWards, setAvailableWards] = useState<number[]>([]);
   const [expandedPost, setExpandedPost] = useState<string | null>(null);
   const [openComments, setOpenComments] = useState<Set<string>>(new Set());
   const [replies, setReplies] = useState<Record<string, any[]>>({});
@@ -47,91 +68,66 @@ export default function ForumPage() {
   // Why an upvote was not sent: the visitor is signed out, or signed in without a verified email.
   const [upvoteHint, setUpvoteHint] = useState<{ postId: string; kind: 'signin' | 'verify' } | null>(null);
   const [upvotedPosts, setUpvotedPosts] = useState<Set<string>>(new Set());
-  const [showCommunityGate, setShowCommunityGate] = useState(false);
-  const [communityInput, setCommunityInput] = useState('');
-  const signedIn = hasSessionHint && !sessionLost;
 
-  const fetchData = useCallback(async (overrideWard?: number | 'all', silent = false) => {
-    if (!silent) setIsLoading(true);
-    const wardToFetch = overrideWard !== undefined ? overrideWard : selectedWard;
-    const wardNumbers = new Set<number>();
-    try {
-      const res = await getReports();
-      let reports = res.data.reports || [];
-      if (wardToFetch === 'all') {
-        reports.forEach((report: any) => {
-          const ward = Number(report.ward_number);
-          if (Number.isInteger(ward) && ward > 0) wardNumbers.add(ward);
-        });
-      }
-      if (wardToFetch !== 'all') reports = reports.filter((r: any) => r.ward_number === wardToFetch);
-      const sorted = reports.sort((a: any, b: any) => (b.upvotes || 0) - (a.upvotes || 0));
-      setIssues(sorted);
-      setIssuesError(false);
-    } catch {
-      // A failed load is shown as an error. Background refreshes keep what is already on screen.
-      if (!silent) { setIssues([]); setIssuesError(true); }
+  const fetchComplaints = useCallback(async (silent = false) => {
+    if (!silent) setComplaintsState('loading');
+    const params: Record<string, string> = { page: String(page), limit: String(PAGE_SIZE), status: statusFilter, category: categoryFilter };
+    // Citizens get the forum view (public plus their own). Government keeps the full list it always had.
+    if (signedIn && !isStaff) {
+      params.include_mine = '1';
+      if (onlyMine) params.mine = '1';
     }
     try {
-      const res = await getForumPosts(wardToFetch === 'all' ? undefined : wardToFetch);
+      const res = await getReports(params);
+      setComplaints(res.data.reports || []);
+      setTotal(Number(res.data.total) || 0);
+      setComplaintsState('ready');
+    } catch (err) {
+      if (signedIn && isUnauthorizedError(err)) { setSessionLost(true); return; } // refetches as a visitor
+      // A failed load is shown as an error. Background refreshes keep what is already on screen.
+      if (!silent) { setComplaints([]); setComplaintsState('error'); }
+    }
+  }, [page, statusFilter, categoryFilter, onlyMine, signedIn, isStaff]);
+
+  const fetchPosts = useCallback(async () => {
+    setPostsLoading(true);
+    try {
+      const res = await getForumPosts();
       const posts = res.data.posts || [];
-      if (wardToFetch === 'all') {
-        posts.forEach((post: any) => {
-          const ward = Number(post.ward_number);
-          if (Number.isInteger(ward) && ward > 0) wardNumbers.add(ward);
-        });
-        setAvailableWards(Array.from(wardNumbers).sort((a, b) => a - b));
-      }
-      const sorted = posts.sort((a: any, b: any) => (b.upvotes || 0) - (a.upvotes || 0));
-      setForumPosts(sorted);
+      setForumPosts(posts.sort((a: any, b: any) => (b.upvotes || 0) - (a.upvotes || 0)));
       setPostsError(false);
     } catch {
-      if (!silent) { setForumPosts([]); setPostsError(true); }
+      setForumPosts([]); setPostsError(true);
     }
-    setIsLoading(false);
-  }, [selectedWard]);
+    setPostsLoading(false);
+  }, []);
 
   useEffect(() => {
     setMounted(true);
     const roleHint = localStorage.getItem('cc_user_role');
     setHasSessionHint(Boolean(roleHint));
+    setUserRole(roleHint || 'citizen');
     // The profile prompt is only for someone who is signed in but has no name on record.
     if (roleHint && !localStorage.getItem('cc_user_name')) setShowProfileSetup(true);
+    localStorage.removeItem('cc_user_ward'); // left over from the old "join a community" step
+  }, []);
 
-    const role = roleHint || 'citizen';
-    setUserRole(role);
-    const wardStr = localStorage.getItem('cc_user_ward');
-    const ward = wardStr ? parseInt(wardStr) : null;
-    setUserWard(ward);
-    
-    // Choosing a ward only narrows what is shown. It is optional, never a gate: without one,
-    // every community is listed, and upvoting does not depend on it.
-    if (role === 'citizen' && ward) {
-      setSelectedWard(ward);
-      fetchData(ward);
-    } else {
-      fetchData('all');
-    }
-
-    if (role === 'government' || role === 'admin') {
-      const refreshInterval = window.setInterval(() => fetchData('all', true), 15000);
+  useEffect(() => {
+    if (!mounted) return;
+    fetchComplaints();
+    if (isStaff) {
+      const refreshInterval = window.setInterval(() => fetchComplaints(true), 15000);
       return () => window.clearInterval(refreshInterval);
     }
-  }, [fetchData]);
+  }, [mounted, fetchComplaints, isStaff]);
 
-  const handleJoinCommunity = () => {
-    const ward = Number(communityInput.trim());
-    if (!Number.isInteger(ward) || ward < 1) {
-      toast.error('Enter a positive ward number from your official records.');
-      return;
-    }
-    localStorage.setItem('cc_user_ward', String(ward));
-    setUserWard(ward);
-    setSelectedWard(ward);
-    setShowCommunityGate(false);
-    fetchData(ward);
-    toast.success(`Welcome to Ward ${ward} Community!`);
-  };
+  useEffect(() => { if (mounted && !isStaff) fetchPosts(); }, [mounted, isStaff, fetchPosts]);
+
+  const changeFilter = (apply: () => void) => { apply(); setPage(1); };
+  const filtersActive = statusFilter !== 'all' || categoryFilter !== 'all' || onlyMine;
+  const clearFilters = () => { setStatusFilter('all'); setCategoryFilter('all'); setOnlyMine(false); setPage(1); };
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const statusOptions = signedIn || isStaff ? ALL_STATUSES : PUBLIC_STATUSES;
 
   const loadReplies = async (postId: string) => {
     setRepliesState(prev => ({ ...prev, [postId]: 'loading' }));
@@ -224,16 +220,12 @@ export default function ForumPage() {
     if (!newBody.trim() || isTooLong(newBody, 'forum_post') || isTooLong(newTitle, 'forum_title')) return;
     setPostSubmitting(true);
     try {
-      await createForumPost({ 
-        title: newTitle.trim() || undefined, 
-        body: newBody.trim(),
-        ward_number: selectedWard !== 'all' ? selectedWard : (userWard || undefined)
-      });
+      await createForumPost({ title: newTitle.trim() || undefined, body: newBody.trim() });
       setShowNewPost(false);
       setNewTitle('');
       setNewBody('');
       toast.success(t('forum.post_published'));
-      fetchData();
+      fetchPosts();
     } catch (err) {
       explainPostFailure(err, 'forum.post_error');
     } finally {
@@ -254,119 +246,16 @@ export default function ForumPage() {
   };
 
   const tabs = [
-    { key: 'issues' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MapPin size={16} /> {t('government.ui.reported_issues')}</span>, count: issues.length },
-    { key: 'discussions' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MessageSquare size={16} /> {t('forum.discussions')}</span>, count: forumPosts.length },
-  ].filter(tab => (userRole !== 'government' && userRole !== 'admin') || tab.key === 'issues');
+    { key: 'complaints' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MapPin size={16} /> {t('forum.tab_complaints')}</span>, count: total },
+    { key: 'general' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MessageSquare size={16} /> {t('forum.tab_general')}</span>, count: forumPosts.length },
+  ].filter(tab => !isStaff || tab.key === 'complaints');
+
+  const selectStyle = { padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.85rem', background: 'white', outline: 'none', cursor: 'pointer' } as const;
 
   return (
     <>
       <Navbar />
       {showProfileSetup && <ProfileSetup onComplete={() => setShowProfileSetup(false)} />}
-
-      {/* ── Community Join Gate for Citizens ── */}
-      {mounted && showCommunityGate && userRole === 'citizen' && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 50,
-          background: 'linear-gradient(135deg, #0f2d5c 0%, #1a4fa0 60%, #1e40af 100%)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          padding: 24,
-        }}>
-          <div className="animate-fade-in-up" style={{
-            background: 'white', borderRadius: 24, padding: '40px 36px',
-            maxWidth: 460, width: '100%',
-            boxShadow: '0 32px 80px rgba(0,0,0,0.35)',
-            textAlign: 'center',
-          }}>
-            <div style={{
-              width: 72, height: 72, borderRadius: 20,
-              background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 20px',
-              boxShadow: '0 8px 24px rgba(37,99,235,0.35)',
-            }}>
-              <Users size={36} color="white" />
-            </div>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
-              Join Your Community
-            </h2>
-            <p style={{ fontSize: '0.92rem', color: '#64748b', marginBottom: 28, lineHeight: 1.6 }}>
-              Enter your ward number to join your local community forum. You'll see issues and discussions from your neighborhood.
-            </p>
-
-            <div style={{ marginBottom: 24 }}>
-              <label style={{
-                display: 'block', fontSize: '0.78rem', fontWeight: 700,
-                color: '#475569', marginBottom: 8, textTransform: 'uppercase',
-                letterSpacing: '0.05em', textAlign: 'left',
-              }}>Ward / Community Number</label>
-              <div style={{ position: 'relative' }}>
-                <Hash size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                <input
-                  type="number"
-                  min={1}
-                  max={250}
-                  placeholder="e.g. 73"
-                  value={communityInput}
-                  onChange={(e) => setCommunityInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleJoinCommunity(); }}
-                  style={{
-                    width: '100%', padding: '14px 16px 14px 42px',
-                    borderRadius: 12, border: '2px solid #e2e8f0',
-                    fontSize: '1.1rem', fontWeight: 600, outline: 'none',
-                    background: '#f8fafc', transition: 'border-color 0.2s, background 0.2s',
-                    boxSizing: 'border-box',
-                  }}
-                  onFocus={(e) => { e.target.style.borderColor = '#2563eb'; e.target.style.background = 'white'; }}
-                  onBlur={(e) => { e.target.style.borderColor = '#e2e8f0'; e.target.style.background = '#f8fafc'; }}
-                  autoFocus
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={handleJoinCommunity}
-              disabled={!communityInput.trim()}
-              style={{
-                width: '100%', padding: '14px', borderRadius: 12,
-                border: 'none', background: '#2563eb', color: 'white',
-                fontSize: '0.95rem', fontWeight: 700, cursor: communityInput.trim() ? 'pointer' : 'not-allowed',
-                opacity: communityInput.trim() ? 1 : 0.5,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                boxShadow: '0 4px 14px rgba(37,99,235,0.35)',
-                transition: 'all 0.2s',
-              }}
-            >
-              Join Community <ArrowRight size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCommunityGate(false)}
-              style={{ marginTop: 12, background: 'transparent', border: 'none', color: '#64748b', fontSize: '0.85rem', cursor: 'pointer', textDecoration: 'underline' }}
-            >
-              {t('forum.not_now')}
-            </button>
-
-            <div style={{ marginTop: 20, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Popular wards:</span>
-              {[42, 68, 73, 150].map(w => (
-                <button
-                  key={w}
-                  onClick={() => { setCommunityInput(String(w)); }}
-                  style={{
-                    padding: '3px 12px', borderRadius: 16,
-                    border: '1px solid #e2e8f0', background: communityInput === String(w) ? '#eff6ff' : 'white',
-                    color: communityInput === String(w) ? '#2563eb' : '#64748b',
-                    fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
-                    transition: 'all 0.2s',
-                  }}
-                >
-                  Ward {w}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
       <div className="page-container" style={{ paddingTop: 24, paddingBottom: 64 }}>
         <EmailVerifyNotice />
@@ -375,67 +264,25 @@ export default function ForumPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingBottom: 28 }}>
           <div>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {userRole === 'government' || userRole === 'admin'
-                ? <><Building2 size={28} /> {t('government.ui.reported_issues')}</>
-                : userRole === 'citizen' && userWard
-                  ? <><Building2 size={28} /> Ward {userWard} Community</>
-                  : <><Building2 size={28} /> Civic Hub</>}
+              <Building2 size={28} /> {isStaff ? t('government.ui.reported_issues') : t('forum.title')}
             </h1>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <p className="page-subtitle" style={{ margin: 0 }}>
-                {userRole === 'government' || userRole === 'admin'
-                  ? t('forum.reported_issues_subtitle')
-                  : userRole === 'citizen' && userWard
-                    ? `Discuss local issues and connect with your immediate neighbors in Ward ${userWard}.`
-                    : t('forum.subtitle', 'View community reports, upvote issues, and join ward discussions')}
-              </p>
-              {userRole === 'citizen' && (
-                <button 
-                  onClick={() => setShowCommunityGate(true)}
-                  style={{ 
-                    background: 'transparent', border: '1px solid rgba(255,255,255,0.4)', 
-                    color: 'white', padding: '4px 10px', borderRadius: 6, fontSize: '0.75rem', 
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 
-                  }}
-                >
-                  <Hash size={12} /> {userWard ? 'Change Ward' : t('forum.choose_ward')}
-                </button>
-              )}
-            </div>
+            <p className="page-subtitle" style={{ margin: 0 }}>
+              {isStaff ? t('forum.reported_issues_subtitle') : t('forum.subtitle')}
+            </p>
           </div>
-          
-          {(userRole === 'admin' || userRole === 'government') && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'white', padding: '8px 16px', borderRadius: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-              <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#475569' }}>{t('forum.community')}:</span>
-              <select 
-                value={selectedWard}
-                onChange={(e) => {
-                  const val = e.target.value === 'all' ? 'all' : parseInt(e.target.value);
-                  setSelectedWard(val);
-                  fetchData(val);
-                }}
-                style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
-              >
-                <option value="all">{t('forum.all_communities')}</option>
-                {availableWards.map((ward) => (
-                  <option key={ward} value={ward}>{t('forum.ward', { number: ward })}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          
-          {mounted && userRole !== 'admin' && userRole !== 'government' && (
+
+          {mounted && !isStaff && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {activeTab === 'discussions' && (
-                <button 
-                  className="btn-accent" 
-                  onClick={() => window.open(`/video-call?room=cc-ward${userWard}-townhall`, '_blank')} 
+              {activeTab === 'general' && (
+                <button
+                  className="btn-accent"
+                  onClick={() => window.open('/video-call?room=cc-townhall', '_blank')}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: '#f59e0b', color: '#0f172a', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}
                 >
                   <Video size={16} /> Start Community Call
                 </button>
               )}
-              {signedIn && (
+              {signedIn && activeTab === 'general' && (
                 <button className="btn-secondary" onClick={() => setShowNewPost(!showNewPost)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Edit3 size={16} /> New Discussion
                 </button>
@@ -520,7 +367,7 @@ export default function ForumPage() {
 
         {/* ── Tabs ── */}
         <div style={{
-          display: 'flex', gap: 0, marginBottom: 32,
+          display: 'flex', gap: 0, marginBottom: 24,
           borderBottom: '2px solid #e2e8f0',
           position: 'sticky', top: 64, background: 'var(--bg-base)',
           zIndex: 10, paddingTop: 4,
@@ -546,49 +393,109 @@ export default function ForumPage() {
         </div>
 
         {/* ── Content ── */}
-        {isLoading ? (
-          <div style={{
-            textAlign: 'center', padding: '80px 0', color: '#94a3b8',
-            fontSize: '1rem',
-          }}>
+        {activeTab === 'complaints' || isStaff ? (
+          /* ── Complaints ── */
+          <div style={{ maxWidth: 760, margin: '0 auto' }}>
+            {sessionLost && hasSessionHint && (
+              <p role="status" style={{ fontSize: '0.85rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '10px 14px' }}>
+                {t('forum.session_ended')}{' '}
+                <Link href="/login" style={{ color: '#2563eb', fontWeight: 600 }}>{t('common.sign_in')}</Link>
+              </p>
+            )}
+            {!signedIn && !isStaff && (
+              <p role="status" style={{ fontSize: '0.85rem', color: '#475569', marginTop: 0 }}>
+                {t('forum.discuss_signin')}{' '}
+                <Link href="/login" style={{ color: '#2563eb', fontWeight: 600 }}>{t('common.sign_in')}</Link>
+              </p>
+            )}
+
+            {/* Filters */}
+            <div id="complaint-filters" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 20 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: '#475569', fontWeight: 600 }}>
+                {t('forum.filter_status')}
+                <select id="filter-status" value={statusFilter} onChange={(e) => changeFilter(() => setStatusFilter(e.target.value))} style={selectStyle}>
+                  <option value="all">{t('forum.all_statuses')}</option>
+                  {statusOptions.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
+                </select>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: '#475569', fontWeight: 600 }}>
+                {t('forum.filter_category')}
+                <select id="filter-category" value={categoryFilter} onChange={(e) => changeFilter(() => setCategoryFilter(e.target.value))} style={selectStyle}>
+                  <option value="all">{t('forum.all_categories')}</option>
+                  {CATEGORIES.map((c) => <option key={c} value={c}>{t(`report.categories.${c}`)}</option>)}
+                </select>
+              </label>
+              {signedIn && !isStaff && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
+                  <input id="filter-mine" type="checkbox" checked={onlyMine} onChange={(e) => changeFilter(() => setOnlyMine(e.target.checked))} />
+                  {t('forum.my_complaints')}
+                </label>
+              )}
+              {filtersActive && (
+                <button type="button" className="btn-secondary" onClick={clearFilters} style={{ padding: '6px 12px', fontSize: '0.8rem' }}>
+                  {t('forum.clear_filters')}
+                </button>
+              )}
+            </div>
+
+            {complaintsState === 'loading' ? (
+              <div role="status" style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+                  <Loader2 size={40} className="animate-spin" color="#94a3b8" />
+                </div>
+                {t('forum.complaints_loading')}
+              </div>
+            ) : complaintsState === 'error' ? (
+              <div role="alert" className="civic-card" style={{ padding: 40, textAlign: 'center', color: '#b91c1c' }}>
+                <p style={{ marginBottom: 12 }}>{t('forum.issues_error')}</p>
+                <button type="button" className="btn-secondary" onClick={() => fetchComplaints()}>{t('common.retry')}</button>
+              </div>
+            ) : complaints.length === 0 ? (
+              <div className="civic-card" style={{ padding: '40px 20px', textAlign: 'center' }}>
+                <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '1.15rem', marginBottom: 8 }}>
+                  {filtersActive ? t('forum.no_complaints_filtered') : t('forum.no_complaints')}
+                </div>
+                <div style={{ color: '#64748b', fontSize: '0.92rem' }}>{filtersActive ? '' : t('forum.no_complaints_hint')}</div>
+                {filtersActive && (
+                  <button type="button" className="btn-secondary" onClick={clearFilters} style={{ marginTop: 12 }}>{t('forum.clear_filters')}</button>
+                )}
+              </div>
+            ) : (
+              <>
+                <SampleDataNotice />
+                {complaints.map((issue, i) => (
+                  <div key={issue.id} data-complaint-id={String(issue.id)} style={{ animationDelay: `${i * 60}ms` }} className="animate-fade-in-up">
+                    {issue.is_mine && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 6px' }}>
+                        <span data-mine-badge style={{ background: '#dbeafe', color: '#1e40af', fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: 12 }}>
+                          {t('forum.mine_badge')}
+                        </span>
+                        {!PUBLIC_STATUSES.includes(String(issue.status).toUpperCase()) && (
+                          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{t('forum.private_note')}</span>
+                        )}
+                      </div>
+                    )}
+                    <IssueCard issue={{ ...issue, id: String(issue.id) }} />
+                  </div>
+                ))}
+                {/* Paging */}
+                <div id="complaint-paging" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, margin: '20px 0 0' }}>
+                  <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t('forum.prev_page')}</button>
+                  <span style={{ fontSize: '0.85rem', color: '#475569' }}>{t('forum.page_of', { page, pages })}</span>
+                  <button type="button" className="btn-secondary" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>{t('forum.next_page')}</button>
+                </div>
+              </>
+            )}
+          </div>
+        ) : postsLoading ? (
+          <div role="status" style={{ textAlign: 'center', padding: '80px 0', color: '#94a3b8', fontSize: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
               <Loader2 size={48} className="animate-spin" color="#94a3b8" />
             </div>
             {t('common.loading')}
           </div>
-        ) : activeTab === 'issues' ? (
-          /* ── Issues Feed ── */
-          <div style={{ maxWidth: 760, margin: '0 auto' }}>
-            {!issuesError && issues.length > 0 && <SampleDataNotice />}
-            {issuesError ? (
-              <div role="alert" className="civic-card" style={{ padding: 40, textAlign: 'center', color: '#b91c1c' }}>
-                <p style={{ marginBottom: 12 }}>{t('forum.issues_error')}</p>
-                <button type="button" className="btn-secondary" onClick={() => fetchData()}>{t('common.retry')}</button>
-              </div>
-            ) : issues.length > 0 ? issues.map((issue, i) => (
-              <div key={issue.id} style={{ animationDelay: `${i * 80}ms` }} className="animate-fade-in-up">
-                <IssueCard issue={{ ...issue, id: String(issue.id) }} />
-              </div>
-            )) : (
-              <div style={{
-                textAlign: 'center', padding: '0',
-                background: 'white', borderRadius: 16, border: '1px solid #e2e8f0',
-                overflow: 'hidden', boxShadow: '0 4px 6px rgba(0,0,0,0.05)'
-              }}>
-                <img 
-                  src="https://images.unsplash.com/photo-1517732306149-e8f829eb588a?auto=format&fit=crop&w=800&q=80" 
-                  alt="City Community" 
-                  style={{ width: '100%', height: 200, objectFit: 'cover' }} 
-                />
-                <div style={{ padding: '40px 20px' }}>
-                  <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '1.2rem', marginBottom: 8 }}>{t('forum.no_issues')}</div>
-                  <div style={{ color: '#64748b', fontSize: '0.95rem' }}>{t('forum.no_issues_hint')}</div>
-                </div>
-              </div>
-            )}
-          </div>
         ) : (
-          /* ── Discussions Feed ── */
+          /* ── General discussion ── */
           <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
             {!signedIn && (
               <p role="status" style={{ fontSize: '0.85rem', color: '#475569', margin: 0 }}>
@@ -599,7 +506,7 @@ export default function ForumPage() {
             {postsError ? (
               <div role="alert" className="civic-card" style={{ padding: 40, textAlign: 'center', color: '#b91c1c' }}>
                 <p style={{ marginBottom: 12 }}>{t('forum.posts_error')}</p>
-                <button type="button" className="btn-secondary" onClick={() => fetchData()}>{t('common.retry')}</button>
+                <button type="button" className="btn-secondary" onClick={() => fetchPosts()}>{t('common.retry')}</button>
               </div>
             ) : forumPosts.length > 0 ? forumPosts.map((post, i) => {
               const isExpanded = expandedPost === String(post.id);
