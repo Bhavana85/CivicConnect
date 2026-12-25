@@ -288,7 +288,8 @@ export default function GovernmentDashboard() {
     setLocationLookupState('idle');
     try {
       const { data } = await getReportById(report.id);
-      setSelectedDetailReport(data.report);
+      // The list knows a photo exists even if the detail route withholds a damaged one.
+      setSelectedDetailReport({ ...data.report, has_photo: report.has_photo });
       setIsLoadingDetails(false);
       void lookupLocationLabel(data.report);
     } catch (err) {
@@ -846,6 +847,7 @@ export default function GovernmentDashboard() {
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                               <button
                                 type="button"
+                                data-testid="open-details"
                                 onClick={() => void openReportDetails(r)}
                                 style={{
                                   display: 'inline-flex',
@@ -1009,6 +1011,17 @@ export default function GovernmentDashboard() {
                               {selectedDetailReport.description || t('government.detail_unavailable')}
                             </dd>
                           </div>
+                          {(selectedDetailReport.has_photo || selectedDetailReport.photo_url) && (
+                            <div style={{ gridColumn: '1 / -1' }}>
+                              <dt style={{ color: '#64748b', fontSize: '0.75rem', fontWeight: 700, marginBottom: 4 }}>{t('government.detail_photo')}</dt>
+                              <dd style={{ margin: 0 }}>
+                                {/* The photo only: a resolution photo is not the citizen's. */}
+                                <ReportPhotos key={String(selectedDetailReport.id)} report={{ ...selectedDetailReport, after_photo_url: null, has_after_photo: false }}>
+                                  {({ before, fail }) => <PhotoView slot={before} alt={t('government.detail_photo')} onFail={fail} style={{ display: 'block', width: '100%', maxHeight: 320, minHeight: 120, objectFit: 'contain', borderRadius: 8, background: '#f8fafc' }} />}
+                                </ReportPhotos>
+                              </dd>
+                            </div>
+                          )}
                         </dl>
 
                         <section aria-label={t('government.detail_history')} style={{ marginTop: 24 }}>

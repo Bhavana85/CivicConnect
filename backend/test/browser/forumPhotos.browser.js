@@ -228,6 +228,32 @@ async function main() {
     await until(`!!(${card('verify-row', T.hidden)})`, 30000);
     await reveal('verify-row', T.hidden);
     ok('government: a waiting complaint shows its photo to staff', await until(`${loadedImages('verify-row', T.hidden)} === 1`, 15000), await cardText('verify-row', T.hidden));
+
+    // ── Government: the complaint detail view ───────────────────────────────
+    const dialog = "document.querySelector('[role=dialog]')";
+    const openDetails = async (title) => {
+      await go('/');
+      const row = `[...document.querySelectorAll('tr')].find((r) => r.innerText.includes(${JSON.stringify(title)}) && r.querySelector('[data-testid="open-details"]'))`;
+      await until(`!!(${row})`);
+      await sleep(1000);
+      await js(`(${row}).querySelector('[data-testid="open-details"]').click()`);
+      return until(`${dialog}?.innerText.includes('Description')`, 20000);
+    };
+    const dialogImages = `[...(${dialog}?.querySelectorAll('img') || [])].filter((i) => i.complete && i.naturalWidth > 0).length`;
+    ok('detail view opens', await openDetails(T.upload));
+    ok('detail view: shows the citizen photo', await until(`${dialogImages} === 1`, 15000), await js(`${dialog}?.innerText`));
+    ok('detail view opens for a damaged photo', await openDetails(T.missing));
+    ok('detail view: a photo that cannot load says so', await until(`${dialog}.innerText.includes('Photo unavailable')`, 15000));
+    ok('detail view opens without a photo', await openDetails(T.none));
+    await sleep(600);
+    ok('detail view: no photo means no photo area', await js(`${dialog}.querySelectorAll('img').length === 0 && !${dialog}.innerText.includes('Citizen’s photo')`));
+
+    // ── Government: Resolve is only offered for unresolved complaints ────────
+    await go('/forum');
+    await until(`!!(${card('issue-card', T.both)})`);
+    const hasResolve = (title) => `[...(${card('issue-card', title)}).querySelectorAll('button')].some((b) => b.innerText.trim() === 'Resolve')`;
+    ok('officer: an open complaint offers Resolve', await until(hasResolve(T.none), 15000), await cardText('issue-card', T.none));
+    ok('officer: a resolved complaint does not offer Resolve', !(await js(hasResolve(T.both))) && !(await js(hasResolve(T.proof))));
   } finally {
     const exited = new Promise((resolve) => chrome.once('exit', resolve));
     await cdp('Browser.close').catch(() => chrome.kill()); // closes Chrome's own child processes too

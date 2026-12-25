@@ -524,7 +524,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                 </button>
               )}
 
-              {localIssue.status !== 'resolved' && (
+              {normStatus !== 'RESOLVED' && (
                 <button
                   onClick={() => setResolveModal(true)}
                   style={{
