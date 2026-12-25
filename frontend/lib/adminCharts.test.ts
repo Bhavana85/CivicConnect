@@ -12,7 +12,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AnalyticsData } from './api';
+import type { AnalyticsData } from './api.ts';
 
 // Helper extracting chart datasets from AnalyticsData
 function processChartDatasets(data: AnalyticsData | null) {

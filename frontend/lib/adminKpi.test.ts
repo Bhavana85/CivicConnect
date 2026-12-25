@@ -16,7 +16,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AnalyticsSummary } from './api';
+import type { AnalyticsSummary } from './api.ts';
 
 // Helper that formats KPI card view models exactly as AdminDashboard does
 function formatKpiCards(analyticsSummary: AnalyticsSummary | null) {
