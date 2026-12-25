@@ -24,6 +24,8 @@ const TEXT_LIMITS = {
   feedback: 1000,
   alert_title: 150,
   alert_body: 1000,
+  budget_name: 100,
+  budget_description: 500,
 };
 
 const MINUTES = 60 * 1000;

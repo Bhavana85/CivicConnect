@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
 import FeedbackReview from '@/components/FeedbackReview';
 import AlertManager from '@/components/AlertManager';
+import BudgetManager from '@/components/BudgetManager';
 import AdminAnalyticsCharts from '@/components/AdminAnalyticsCharts';
 import {
   getUsers,
@@ -1803,6 +1804,10 @@ export default function GovernmentDashboard() {
             </div>
 
             {currentSession?.permissions.includes('alerts.manage') && <AlertManager />}
+
+            {currentSession?.permissions.includes('budget.update_spent') && (
+              <BudgetManager canManage={currentSession.permissions.includes('budget.manage')} />
+            )}
 
             {currentSession?.permissions.includes('feedback.review') && <FeedbackReview />}
 

@@ -2,9 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBudgetSummary, updateBudgetItem } from '@/lib/api';
+import { getBudgetSummary, getBudgetYears } from '@/lib/api';
 import SampleDataNotice from '@/components/SampleDataNotice';
-import toast from 'react-hot-toast';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,9 +16,8 @@ import {
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import { 
-  BarChart2, Shield, Banknote, TrendingDown, TrendingUp, Calendar, 
-  PieChart, ClipboardList, Edit3, CheckCircle2, AlertTriangle, AlertCircle, 
-  Check, X 
+  BarChart2, Banknote, TrendingDown, TrendingUp, Calendar, 
+  PieChart, ClipboardList, CheckCircle2, AlertTriangle, AlertCircle 
 } from 'lucide-react';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
@@ -45,17 +43,17 @@ export default function BudgetDashboard() {
   const [budgetData, setBudgetData] = useState(BUDGET_DATA);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [userRole, setUserRole] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editAllocated, setEditAllocated] = useState('');
-  const [editSpent, setEditSpent] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [years, setYears] = useState<number[]>([]);
+  const [year, setYear] = useState<number | null>(null);
 
-  const loadBudget = useCallback(async () => {
+  const loadBudget = useCallback(async (wanted: number | null) => {
     try {
-      const res = await getBudgetSummary(2024);
-      const depts = res.data.departments || [];
-      setBudgetData(depts.map((d, i) => ({
+      const known = (await getBudgetYears()).data.years || [];
+      const shown = wanted ?? known[0] ?? new Date().getFullYear();
+      const res = await getBudgetSummary(shown);
+      setYears(known);
+      setYear(shown);
+      setBudgetData((res.data.departments || []).map((d, i) => ({
         id: i + 1,
         department: d.department,
         allocated: parseFloat(String(d.total_allocated)) / 10000000,
@@ -72,58 +70,16 @@ export default function BudgetDashboard() {
   }, []);
 
   useEffect(() => {
-    setUserRole(localStorage.getItem('cc_user_role') || '');
-    loadBudget();
+    loadBudget(null);
   }, [loadBudget]);
 
   const retryBudget = () => {
     setIsLoading(true);
     setLoadError(false);
-    loadBudget();
+    loadBudget(year);
   };
 
-  const isGov = userRole === 'government';
-
-  const startEdit = (item: typeof BUDGET_DATA[0]) => {
-    setEditingId(item.id);
-    setEditAllocated(item.allocated.toString());
-    setEditSpent(item.spent.toString());
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditAllocated('');
-    setEditSpent('');
-  };
-
-  const saveEdit = async (item: typeof BUDGET_DATA[0]) => {
-    const newAllocated = parseFloat(editAllocated);
-    const newSpent = parseFloat(editSpent);
-    if (isNaN(newAllocated) || isNaN(newSpent) || newAllocated <= 0) {
-      toast.error('Please enter valid amounts.');
-      return;
-    }
-    if (newSpent > newAllocated) {
-      toast.error('Spent amount cannot exceed allocated amount.');
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateBudgetItem(item.id, {
-        allocated_amount: newAllocated * 10000000,
-        spent_amount: newSpent * 10000000,
-      });
-      setBudgetData(prev => prev.map(d =>
-        d.id === item.id ? { ...d, allocated: newAllocated, spent: newSpent } : d
-      ));
-      setEditingId(null);
-      toast.success(`${item.department} budget updated!`);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to update budget.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const yearLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, '0')}`;
 
   const filtered = selectedDept === 'all'
     ? budgetData
@@ -233,15 +189,14 @@ export default function BudgetDashboard() {
           <p className="page-subtitle">{t('budget.subtitle')}</p>
           <p className="page-subtitle">{t('budget.data_notice')}</p>
         </div>
-        {isGov && (
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '6px 16px', borderRadius: 20,
-            background: '#dbeafe', color: '#1e40af',
-            fontSize: '0.78rem', fontWeight: 700,
-          }}>
-            <Shield size={14} /> Government Editor Mode
-          </span>
+        {years.length > 1 && year !== null && (
+          <label className="form-label" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {t('budget.fiscalYear')}
+            <select id="budget-year" className="form-input" value={year}
+              onChange={(e) => { setSelectedDept('all'); loadBudget(Number(e.target.value)); }}>
+              {years.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
+            </select>
+          </label>
         )}
       </div>
 
@@ -267,7 +222,7 @@ export default function BudgetDashboard() {
           { label: t('budget.totalAllocated'), value: fmt(totalAllocated), icon: <Banknote size={28} />, color: '#1a4fa0' },
           { label: t('budget.totalSpent'),     value: fmt(totalSpent),     icon: <TrendingDown size={28} />, color: '#10b981' },
           { label: t('budget.utilizationRate'), value: `${overallPct}%`,   icon: <TrendingUp size={28} />, color: overallPct >= 80 ? '#10b981' : '#f59e0b' },
-          { label: 'Fiscal Year', value: '2024–25', icon: <Calendar size={28} />, color: '#8b5cf6' },
+          { label: t('budget.fiscalYear'), value: year === null ? '' : yearLabel(year), icon: <Calendar size={28} />, color: '#8b5cf6' },
         ].map((stat) => (
           <div key={stat.label} className="stat-card" style={{ borderTop: `3px solid ${stat.color}` }}>
             <div style={{ fontSize: '1.5rem', marginBottom: 8 }}>{stat.icon}</div>
@@ -361,17 +316,12 @@ export default function BudgetDashboard() {
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ClipboardList size={18} /> Department-wise Breakdown
           </span>
-          {isGov && (
-            <span style={{ fontSize: '0.75rem', fontWeight: 500, opacity: 0.8, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Edit3 size={12} /> Click Edit to modify allocations
-            </span>
-          )}
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                {[t('budget.department'), t('budget.allocated'), t('budget.spent'), t('budget.utilizationRate'), '', ...(isGov ? [''] : [])].map((h, i) => (
+                {[t('budget.department'), t('budget.allocated'), t('budget.spent'), t('budget.utilizationRate'), ''].map((h, i) => (
                   <th key={`${h}-${i}`} style={{ padding: '12px 20px', textAlign: 'left', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     {h}
                   </th>
@@ -381,17 +331,10 @@ export default function BudgetDashboard() {
             <tbody>
               {budgetData.map((d, i) => {
                 const utilPct = pct(d.spent, d.allocated);
-                const isEditing = editingId === d.id;
                 return (
                   <tr
                     key={d.department}
-                    style={{
-                      borderBottom: '1px solid #f1f5f9',
-                      transition: 'background 0.15s',
-                      background: isEditing ? '#eff6ff' : 'white',
-                    }}
-                    onMouseEnter={(e) => { if (!isEditing) (e.currentTarget as HTMLTableRowElement).style.background = '#f8fafc'; }}
-                    onMouseLeave={(e) => { if (!isEditing) (e.currentTarget as HTMLTableRowElement).style.background = 'white'; }}
+                    style={{ borderBottom: '1px solid #f1f5f9' }}
                   >
                     <td style={{ padding: '16px 20px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -403,40 +346,10 @@ export default function BudgetDashboard() {
                       </div>
                     </td>
                     <td style={{ padding: '16px 20px', fontWeight: 600 }}>
-                      {isEditing ? (
-                        <input
-                          type="number"
-                          value={editAllocated}
-                          onChange={(e) => setEditAllocated(e.target.value)}
-                          step="0.1"
-                          min="0"
-                          style={{
-                            width: 100, padding: '6px 10px', borderRadius: 8,
-                            border: '1.5px solid #2563eb', fontSize: '0.85rem',
-                            outline: 'none', background: 'white', fontWeight: 600,
-                          }}
-                        />
-                      ) : (
-                        `₹${d.allocated} Cr`
-                      )}
+                      {`₹${Number(d.allocated.toFixed(2))} Cr`}
                     </td>
                     <td style={{ padding: '16px 20px', fontWeight: 600, color: '#10b981' }}>
-                      {isEditing ? (
-                        <input
-                          type="number"
-                          value={editSpent}
-                          onChange={(e) => setEditSpent(e.target.value)}
-                          step="0.1"
-                          min="0"
-                          style={{
-                            width: 100, padding: '6px 10px', borderRadius: 8,
-                            border: '1.5px solid #10b981', fontSize: '0.85rem',
-                            outline: 'none', background: 'white', fontWeight: 600, color: '#10b981',
-                          }}
-                        />
-                      ) : (
-                        `₹${d.spent} Cr`
-                      )}
+                      {`₹${Number(d.spent.toFixed(2))} Cr`}
                     </td>
                     <td style={{ padding: '16px 20px', minWidth: 160 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -469,51 +382,6 @@ export default function BudgetDashboard() {
                          <span style={{display:'flex', alignItems:'center', gap: 4}}><AlertCircle size={12} /> Low</span>}
                       </span>
                     </td>
-                    {isGov && (
-                      <td style={{ padding: '16px 20px' }}>
-                        {isEditing ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              onClick={() => saveEdit(d)}
-                              disabled={saving}
-                              style={{
-                                padding: '5px 12px', borderRadius: 8, border: 'none',
-                                background: '#10b981', color: 'white', fontSize: '0.75rem',
-                                fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
-                                opacity: saving ? 0.6 : 1,
-                              }}
-                            >
-                              {saving ? '...' : <span style={{display:'flex', alignItems:'center', gap:4}}><Check size={12} /> Save</span>}
-                            </button>
-                            <button
-                              onClick={cancelEdit}
-                              style={{
-                                padding: '5px 12px', borderRadius: 8,
-                                border: '1px solid #e2e8f0', background: 'white',
-                                color: '#64748b', fontSize: '0.75rem', fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => startEdit(d)}
-                            style={{
-                              padding: '5px 14px', borderRadius: 8,
-                              border: '1.5px solid #e2e8f0', background: 'white',
-                              color: '#2563eb', fontSize: '0.75rem', fontWeight: 700,
-                              cursor: 'pointer', transition: 'all 0.2s',
-                            }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = '#eff6ff'; e.currentTarget.style.borderColor = '#2563eb'; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = 'white'; e.currentTarget.style.borderColor = '#e2e8f0'; }}
-                          >
-                            <span style={{display:'flex', alignItems:'center', gap:4}}><Edit3 size={12} /> Edit</span>
-                          </button>
-                        )}
-                      </td>
-                    )}
                   </tr>
                 );
               })}

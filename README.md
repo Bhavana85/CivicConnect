@@ -339,9 +339,10 @@ CivicConnect/
 ### Budget (`/api/budget`)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/budget` | Get all budget items |
-| `POST` | `/api/budget` | Add budget item (government) |
-| `PATCH` | `/api/budget/:id` | Update budget item |
+| `GET` | `/api/budget`, `/summary`, `/years` | Public, read-only |
+| `GET` | `/api/budget/manage` | Items with who last changed them (needs `budget.update_spent`) |
+| `POST` | `/api/budget` | Add an item (needs `budget.manage`: senior officers) |
+| `PATCH` | `/api/budget/:id` | Change an item (`budget.manage`; `budget.update_spent` may change the spent amount only) |
 
 ### Feedback (`/api/feedback`)
 | Method | Endpoint | Description |

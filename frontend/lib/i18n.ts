@@ -41,6 +41,15 @@ const en = {
     recentReports: 'Reported Issues',
   },
   budget: {
+    manage: {
+      title: 'Manage budget items', year: 'Fiscal year (start)', department: 'Department', category: 'Category',
+      description: 'Description (optional)', allocated: 'Allocated (₹)', spent: 'Spent (₹)',
+      add: 'Add item', save: 'Save', cancel: 'Cancel', edit: 'Edit', added: 'Item added.', saved: 'Changes saved.',
+      invalid: 'Enter a year, department, category, an allocation above 0 and a spent amount not above it (at most 2 decimals).',
+      failed: 'The change could not be saved.', duplicate: 'This year already has an item with that department and category.',
+      load_failed: 'Budget items could not be loaded.', none: 'No budget items yet.',
+      changed: 'Last changed by {{name}} on {{date}}', unknown: 'a removed account',
+    },
     title: 'Municipal Budget Transparency', subtitle: 'Track how your tax money is being spent',
     data_notice: 'Any displayed figures or department mappings are unverified; official Bagalkot municipal budget records are not confirmed.',
     no_verified_data: 'Verified Bagalkot municipal budget data is not available yet.',
@@ -599,6 +608,15 @@ const kn: typeof en = {
     recentReports: 'ವರದಿಯಾದ ಸಮಸ್ಯೆಗಳು',
   },
   budget: {
+    manage: {
+      title: 'ಬಜೆಟ್ ವಿವರಗಳ ನಿರ್ವಹಣೆ', year: 'ಆರ್ಥಿಕ ವರ್ಷ (ಆರಂಭ)', department: 'ಇಲಾಖೆ', category: 'ವರ್ಗ',
+      description: 'ವಿವರಣೆ (ಐಚ್ಛಿಕ)', allocated: 'ಹಂಚಿಕೆ (₹)', spent: 'ಖರ್ಚು (₹)',
+      add: 'ಸೇರಿಸಿ', save: 'ಉಳಿಸಿ', cancel: 'ರದ್ದುಮಾಡಿ', edit: 'ತಿದ್ದಿ', added: 'ಸೇರಿಸಲಾಗಿದೆ.', saved: 'ಬದಲಾವಣೆ ಉಳಿಸಲಾಗಿದೆ.',
+      invalid: 'ವರ್ಷ, ಇಲಾಖೆ, ವರ್ಗ, 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಹಂಚಿಕೆ ಮತ್ತು ಅದನ್ನು ಮೀರದ ಖರ್ಚು ನಮೂದಿಸಿ (ಗರಿಷ್ಠ 2 ದಶಮಾಂಶ).',
+      failed: 'ಬದಲಾವಣೆ ಉಳಿಸಲಾಗಲಿಲ್ಲ.', duplicate: 'ಈ ವರ್ಷದಲ್ಲಿ ಇದೇ ಇಲಾಖೆ ಮತ್ತು ವರ್ಗದ ನಮೂದು ಈಗಾಗಲೇ ಇದೆ.',
+      load_failed: 'ಬಜೆಟ್ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ.', none: 'ಇನ್ನೂ ಬಜೆಟ್ ನಮೂದುಗಳಿಲ್ಲ.',
+      changed: 'ಕೊನೆಯ ಬದಲಾವಣೆ: {{name}}, {{date}}', unknown: 'ತೆಗೆದುಹಾಕಲಾದ ಖಾತೆ',
+    },
     title: 'ಮುನ್ಸಿಪಲ್ ಬಜೆಟ್ ಪಾರದರ್ಶಕತೆ', subtitle: 'ನಿಮ್ಮ ತೆರಿಗೆ ಹಣ ಹೇಗೆ ಖರ್ಚಾಗುತ್ತಿದೆ ಎಂಬುದನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ',
     data_notice: 'ತೋರಿಸಿರುವ ಯಾವುದೇ ಅಂಕಿಅಂಶಗಳು ಅಥವಾ ಇಲಾಖೆಗಳ ಹೊಂದಾಣಿಕೆ ದೃಢೀಕರಿಸಲಾಗಿಲ್ಲ; ಬಾಗಲಕೋಟೆಯ ಅಧಿಕೃತ ನಗರ ಸ್ಥಳೀಯ ಸಂಸ್ಥೆಯ ಬಜೆಟ್ ದಾಖಲೆಗಳು ಲಭ್ಯವಿರುವುದು ಖಚಿತವಾಗಿಲ್ಲ.',
     no_verified_data: 'ಬಾಗಲಕೋಟೆಯ ದೃಢೀಕೃತ ನಗರ ಸ್ಥಳೀಯ ಸಂಸ್ಥೆಯ ಬಜೆಟ್ ಮಾಹಿತಿ ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ.',

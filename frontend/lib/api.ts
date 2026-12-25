@@ -237,8 +237,6 @@ const SEED_STATUS_HISTORY: ReportStatusHistory[] = [];
 
 const SEED_FORUM: ForumPost[] = [];
 
-const SEED_BUDGET: BudgetItem[] = [];
-
 // ── Initialize Store ────────────────────────────────────────────────────────
 const STORE_VERSION = '13'; // Increment to force re-seed for the corrected government credential
 
@@ -246,8 +244,9 @@ function initStore() {
   if (typeof window === 'undefined') return;
   // Older versions kept accounts and plain-text passwords here.
   localStorage.removeItem('cc_store_users');
-  // Alerts and feedback now live on the server.
+  // Alerts, feedback and the budget now live on the server.
   localStorage.removeItem('cc_store_alerts');
+  localStorage.removeItem('cc_store_budget');
   localStorage.removeItem('cc_store_feedback');
   const currentVersion = localStorage.getItem('cc_store_version');
   if (currentVersion !== STORE_VERSION) {
@@ -255,7 +254,6 @@ function initStore() {
     setStore('reports', SEED_REPORTS);
     setStore('status_history', SEED_STATUS_HISTORY);
     setStore('forum_posts', SEED_FORUM);
-    setStore('budget', SEED_BUDGET);
     setStore('comments', []);
     localStorage.setItem('cc_next_id', '100');
     localStorage.setItem('cc_store_version', STORE_VERSION);
@@ -624,18 +622,30 @@ export async function getBudgetYears() {
   return { data: await apiRequest<{ years: number[] }>('/api/budget/years') };
 }
 
-export async function updateBudgetItem(id: number, data: { allocated_amount?: number; spent_amount?: number }) {
-  initStore();
-  const tokenData = getLocalSession();
-  if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
-  if (tokenData.role !== 'government') throw { response: { data: { error: 'Only government users can edit budget data.' }, status: 403 } };
-  const items = getStore<BudgetItem>('budget', SEED_BUDGET);
-  const item = items.find(b => b.id === id);
-  if (!item) throw { response: { data: { error: 'Budget item not found.' }, status: 404 } };
-  if (data.allocated_amount !== undefined) item.allocated_amount = data.allocated_amount;
-  if (data.spent_amount !== undefined) item.spent_amount = data.spent_amount;
-  setStore('budget', items);
-  return { data: { item } };
+export interface ManagedBudgetItem {
+  id: number | string;
+  fiscal_year: number;
+  department: string;
+  category: string;
+  description: string | null;
+  allocated_amount: number;
+  spent_amount: number;
+  changed_by_name: string | null;
+  changed_at: string | null;
+}
+
+export type BudgetItemInput = Pick<ManagedBudgetItem, 'fiscal_year' | 'department' | 'category' | 'description' | 'allocated_amount' | 'spent_amount'>;
+
+export async function getManagedBudget() {
+  return { data: await apiRequest<{ items: ManagedBudgetItem[] }>('/api/budget/manage') };
+}
+
+export async function addBudgetItem(input: BudgetItemInput) {
+  return { data: await apiRequest('/api/budget', { method: 'POST', body: input }) };
+}
+
+export async function updateBudgetItem(id: string | number, changes: Partial<BudgetItemInput>) {
+  return { data: await apiRequest(`/api/budget/${enc(id)}`, { method: 'PATCH', body: changes }) };
 }
 
 // ── Forum ───────────────────────────────────────────────────────────────────
