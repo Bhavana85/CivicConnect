@@ -34,4 +34,5 @@ module.exports = {
   forumLimiter: perUserLimiter('forum'),
   supportLimiter: perUserLimiter('support'),
   feedbackLimiter: perUserLimiter('feedback'),
+  duplicateCheckLimiter: perUserLimiter('duplicate_checks'),
 };

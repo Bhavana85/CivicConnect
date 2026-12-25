@@ -482,6 +482,20 @@ export async function createReport(data: { category: string; title: string; desc
   return { data: result };
 }
 
+export interface PossibleDuplicate {
+  id: number | string;
+  title: string;
+  status: string;
+  distance_m: number;
+  can_support: boolean;
+  is_mine: boolean;
+}
+
+/** Unresolved complaints nearby that may be about the same thing. */
+export async function findPossibleDuplicates(data: { category: string; title: string; description?: string; lat: number; lng: number }) {
+  return { data: await apiRequest<{ duplicates: PossibleDuplicate[] }>('/api/reports/duplicates', { method: 'POST', body: data }) };
+}
+
 export async function getNearbyReports(lat: number, lng: number, radius = 2000) {
   return getReports();
 }

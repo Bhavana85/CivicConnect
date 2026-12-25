@@ -11,8 +11,9 @@ const {
 } = require('../config/departments');
 const { validateImage } = require('../services/imageValidation');
 const { cleanStoredImage } = require('../services/imageSanitizer');
-const { TEXT_LIMITS, MAX_NEARBY_RADIUS_M } = require('../config/limits');
-const { complaintLimiter, commentLimiter, supportLimiter } = require('../middleware/rateLimits');
+const { TEXT_LIMITS, MAX_NEARBY_RADIUS_M, DUPLICATES } = require('../config/limits');
+const { rankDuplicates, metresBetween } = require('../services/duplicates');
+const { complaintLimiter, commentLimiter, supportLimiter, duplicateCheckLimiter } = require('../middleware/rateLimits');
 const { idParam, textError, firstError, wholeNumber, pagination, staffTextLimits } = require('../middleware/validation');
 
 const router = express.Router();
@@ -600,6 +601,69 @@ router.get('/:id/history', optionalAuth, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch status history.' });
+  }
+});
+
+// ── POST /api/reports/duplicates ──────────────────────────────────────────────
+// Asked just before submitting. A POST, so the place and the text stay out of URLs and logs.
+// Visibility is the public's plus the caller's own, for every role.
+router.post('/duplicates', authMiddleware, duplicateCheckLimiter, async (req, res) => {
+  const { category, title, description, lat, lng } = req.body ?? {};
+  const latitude = typeof lat === 'number' ? lat : NaN;
+  const longitude = typeof lng === 'number' ? lng : NaN;
+  const fieldError = firstError(
+    typeof category === 'string' && category && category.length <= 50 ? null : 'category must be text.',
+    Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? null : 'lat and lng must be numbers on the map.',
+    textError(title, 'title', TEXT_LIMITS.complaint_title),
+    textError(description, 'description', TEXT_LIMITS.complaint_description),
+  );
+  if (fieldError) return res.status(400).json({ error: fieldError });
+
+  try {
+    let candidates;
+    if (db.isInMemory) {
+      const oldest = Date.now() - DUPLICATES.days * 86400000;
+      candidates = db.store.reports
+        .filter((r) => r.category === category
+          && DUPLICATES.statuses.includes(normalizeStatus(r.status))
+          && new Date(r.created_at).getTime() >= oldest
+          && (PUBLIC_STATUSES.includes(normalizeStatus(r.status)) || isOwner(r, req.user)))
+        .map((r) => ({ ...r, distance_m: metresBetween(latitude, longitude, r.lat, r.lng) }))
+        .filter((r) => r.distance_m <= DUPLICATES.radiusMetres);
+    } else {
+      const point = 'ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography';
+      const result = await db.query(
+        `SELECT id, user_id, title, description, status, ST_Distance(location, ${point}) AS distance_m
+         FROM reports
+         WHERE category = $1
+           AND ST_DWithin(location, ${point}, $4)
+           AND created_at >= NOW() - make_interval(days => $5)
+           AND status = ANY($6::varchar[])
+           AND (status = ANY($7::varchar[]) OR user_id = $8)
+         ORDER BY distance_m ASC LIMIT $9`,
+        [category, latitude, longitude, DUPLICATES.radiusMetres, DUPLICATES.days,
+          DUPLICATES.statuses, PUBLIC_STATUSES, req.user.id, DUPLICATES.maxCandidates]
+      );
+      candidates = result.rows;
+    }
+
+    res.json({
+      duplicates: rankDuplicates(candidates, { title, description }).map((r) => {
+        const status = normalizeStatus(r.status);
+        const mine = isOwner(r, req.user);
+        return {
+          id: r.id,
+          title: r.title,
+          status,
+          distance_m: Math.max(10, Math.round(r.distance_m / 10) * 10), // approximate on purpose
+          can_support: !mine && SUPPORTABLE_STATUSES.includes(status),
+          is_mine: mine,
+        };
+      }),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to check for possible duplicates.' });
   }
 });
 

@@ -4,7 +4,8 @@ import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
-import { createReport, getReports, updateReportStatus, apiErrorCode } from '@/lib/api';
+import { createReport, getReports, updateReportStatus, apiErrorCode, findPossibleDuplicates, type PossibleDuplicate } from '@/lib/api';
+import PossibleDuplicates from '@/components/PossibleDuplicates';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import { isAbortError, nominatimFetch } from '@/lib/geocoding';
 import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from '@/lib/imageValidation';
@@ -84,6 +85,9 @@ export default function ReportIssue() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // Possible duplicates belong to what was typed when they were asked for.
+  const [found, setFound] = useState<{ key: string; list: PossibleDuplicate[] } | null>(null);
   const [successMsg, setSuccessMsg] = useState('');
   const [MapLib, setMapLib] = useState<any>(null);
   const [reports, setReports] = useState<StoreReport[]>([]);
@@ -208,15 +212,37 @@ export default function ReportIssue() {
     if (isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')) return;
     const photoError = photoBase64 ? imageValueError(photoBase64) : null;
     if (photoError) { toast.error(photoError); return; }
+    if (userRole === 'citizen') {
+      const list = await askForDuplicates(pinLocation);
+      if (list.length) { setFound({ key: draftKey, list }); return; }
+    }
+    await submitReport(pinLocation);
+  };
+
+  // The check is only a help: if it fails or is slow, the complaint is submitted as usual.
+  const askForDuplicates = async (pin: LatLng): Promise<PossibleDuplicate[]> => {
+    setChecking(true);
+    try {
+      const gaveUp = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+      const res = await Promise.race([findPossibleDuplicates({ category, title, description, lat: pin.lat, lng: pin.lng }), gaveUp]);
+      return res.data.duplicates || [];
+    } catch {
+      return [];
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const submitReport = async (pin: LatLng) => {
     setSubmitting(true);
     try {
       await createReport({
         category,
         title,
         description,
-        lat: pinLocation.lat,
-        lng: pinLocation.lng,
-        address_text: addressText || `${pinLocation.lat.toFixed(4)}, ${pinLocation.lng.toFixed(4)}`,
+        lat: pin.lat,
+        lng: pin.lng,
+        address_text: addressText || `${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)}`,
         photo_url: photoBase64 || undefined,
       });
       toast.success(t('report.success'));
@@ -224,6 +250,7 @@ export default function ReportIssue() {
       setTitle('');
       setDescription('');
       setPhotoBase64(null);
+      setFound(null);
       setPinLocation(null);
       setAddressText('');
       setLocationMsg('');
@@ -243,6 +270,9 @@ export default function ReportIssue() {
       setSubmitting(false);
     }
   };
+
+  const draftKey = JSON.stringify([category, title, description, pinLocation]);
+  const duplicates = found && found.key === draftKey ? found.list : null;
 
   const choosePhoto = (file: File, onReady: (value: string) => void, input?: HTMLInputElement) => {
     readImageFile(file).then(onReady).catch((err: Error) => {
@@ -745,15 +775,25 @@ export default function ReportIssue() {
             </span>
           </div>
 
+          {duplicates && pinLocation && (
+            <PossibleDuplicates
+              duplicates={duplicates}
+              submitting={submitting}
+              onSubmitAnyway={() => submitReport(pinLocation)}
+              onClose={() => setFound(null)}
+            />
+          )}
+
           {/* Submit */}
           <button
             id="submit-report-btn"
             type="submit"
-            disabled={submitting || isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')}
+            hidden={Boolean(duplicates)}
+            disabled={checking || submitting || isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')}
             className="btn-primary"
-            style={{ justifyContent: 'center', padding: '12px', fontSize: '0.95rem', opacity: submitting ? 0.7 : 1 }}
+            style={{ display: duplicates ? 'none' : undefined, justifyContent: 'center', padding: '12px', fontSize: '0.95rem', opacity: submitting || checking ? 0.7 : 1 }}
           >
-            {submitting ? <><Loader size={16} className="animate-spin" /> {t('report.submitting')}</> : <><Send size={16} /> {t('report.submit')}</>}
+            {checking ? <><Loader size={16} className="animate-spin" /> {t('duplicates.checking')}</> : submitting ? <><Loader size={16} className="animate-spin" /> {t('report.submitting')}</> : <><Send size={16} /> {t('report.submit')}</>}
           </button>
         </form>
       </div>

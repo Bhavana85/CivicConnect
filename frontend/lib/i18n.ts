@@ -635,6 +635,15 @@ const en = {
     after: 'After',
     upvotes: '{{n}} upvotes',
   },
+  duplicates: {
+    heading: 'Possible duplicates',
+    intro: 'These unresolved complaints nearby look similar. You can support one, or submit yours anyway.',
+    distance: 'about {{metres}} m away',
+    yours: 'You reported this one.',
+    support_later: 'Support opens once work starts.',
+    submit_anyway: 'Submit anyway',
+    checking: 'Checking for possible duplicates...',
+  },
   photos: { unavailable: 'Photo unavailable' },
   resolve: {
     heading: 'Resolve Issue', intro: 'Upload a photograph showing the resolved issue as proof of completion.',
@@ -1300,6 +1309,15 @@ const kn: typeof en = {
     before: 'ಮೊದಲು',
     after: 'ನಂತರ',
     upvotes: '{{n}} ಬೆಂಬಲಗಳು',
+  },
+  duplicates: {
+    heading: 'ಸಂಭವನೀಯ ನಕಲು ದೂರುಗಳು',
+    intro: 'ಹತ್ತಿರದ ಈ ಬಗೆಹರಿಯದ ದೂರುಗಳು ಹೋಲುವಂತಿವೆ. ನೀವು ಒಂದನ್ನು ಬೆಂಬಲಿಸಬಹುದು, ಅಥವಾ ನಿಮ್ಮ ದೂರನ್ನೇ ಸಲ್ಲಿಸಬಹುದು.',
+    distance: 'ಸುಮಾರು {{metres}} ಮೀ ದೂರದಲ್ಲಿ',
+    yours: 'ಇದನ್ನು ನೀವೇ ವರದಿ ಮಾಡಿದ್ದೀರಿ.',
+    support_later: 'ಕೆಲಸ ಪ್ರಾರಂಭವಾದ ನಂತರ ಬೆಂಬಲಿಸಬಹುದು.',
+    submit_anyway: 'ಆದರೂ ಸಲ್ಲಿಸಿ',
+    checking: 'ನಕಲು ದೂರುಗಳಿಗಾಗಿ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
   },
   photos: { unavailable: 'ಫೋಟೋ ಲಭ್ಯವಿಲ್ಲ' },
   resolve: {

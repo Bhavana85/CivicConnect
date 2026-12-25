@@ -38,6 +38,7 @@ const RATE_LIMITS = {
   forum: { windowMs: 15 * MINUTES, max: 20, what: 'forum posts' },
   support: { windowMs: 15 * MINUTES, max: 60, what: 'support or upvote actions' },
   feedback: { windowMs: 60 * MINUTES, max: 10, what: 'feedback' },
+  duplicate_checks: { windowMs: 15 * MINUTES, max: 30, what: 'duplicate checks' },
 };
 
 // The integration suite sends far more than a person does. Its limits are raised only under
@@ -100,6 +101,19 @@ function emailResetDailyCap(env = process.env) {
 const AREA_TYPES = ['ward', 'sector'];
 const AREA_NUMBER = { min: 1, max: 999 };
 
+// "Possible duplicates" shown before a complaint is submitted: unresolved complaints in the
+// same category within this distance and age. The two weights rank them by closeness and by
+// shared words.
+const DUPLICATES = {
+  radiusMetres: 100,
+  days: 30,
+  maxResults: 3,
+  maxCandidates: 50,
+  distanceWeight: 0.6,
+  textWeight: 0.4,
+  statuses: ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'ASSIGNED', 'IN_PROGRESS'],
+};
+
 const MAX_PAGE_SIZE = 100;
 const MAX_NEARBY_RADIUS_M = 50000;
 
@@ -107,6 +121,7 @@ module.exports = {
   TEXT_LIMITS,
   RATE_LIMITS,
   rateLimitMax,
+  DUPLICATES,
   JSON_LIMIT_DEFAULT,
   JSON_LIMIT_IMAGE,
   MAX_PAGE_SIZE,
