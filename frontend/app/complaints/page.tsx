@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
 import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
-import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus, PROVISIONAL_DEPARTMENT_NOTE } from '@/lib/api';
+import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus } from '@/lib/api';
 import FeedbackForm from '@/components/FeedbackForm';
 import {
   ClipboardList,
@@ -140,7 +140,18 @@ const REJECTED_WORKFLOW_STEPS: { status: ReportStatus; label: string; icon: Reac
 ];
 
 export default function ComplaintsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dateLocale = i18n.language === 'kn' ? 'kn-IN' : 'en-IN';
+  const statusName = (status: string) => t(`status.${status}`, { defaultValue: status });
+  const priorityName = (priority: string) => t(`government.ui.priority_names.${priority.toLowerCase()}`, { defaultValue: priority });
+  const categoryName = (category?: string) => (category ? t(`report.categories.${category}`, { defaultValue: category.replace('_', ' ') }) : '');
+  const departmentName = (department: string) => {
+    const keys: Record<string, string> = {
+      'Roads & Infrastructure': 'roads', Electricity: 'electricity', 'Water Supply': 'water',
+      'Drainage & Sewage': 'drainage', 'Waste Management': 'waste', Other: 'other',
+    };
+    return keys[department] ? t(`government.ui.departments.${keys[department]}`, { defaultValue: department }) : department;
+  };
   const [complaints, setComplaints] = useState<Report[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
@@ -180,7 +191,7 @@ export default function ComplaintsPage() {
     e.stopPropagation();
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(idFormatted);
-      toast.success(`Copied ${idFormatted} to clipboard!`, { id: 'copy-id' });
+      toast.success(t('myComplaints.copied', { id: idFormatted }), { id: 'copy-id' });
     }
   };
 
@@ -237,13 +248,13 @@ export default function ComplaintsPage() {
   const timeAgo = (dateStr: string) => {
     const diff = Date.now() - new Date(dateStr).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t('time.just_now');
+    if (mins < 60) return t('time.minutes', { n: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
+    if (hrs < 24) return t('time.hours', { n: hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    if (days < 7) return t('time.days', { n: days });
+    return new Date(dateStr).toLocaleDateString(dateLocale, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -253,7 +264,7 @@ export default function ComplaintsPage() {
   const formatDateTime = (dateStr: string) => {
     try {
       const d = new Date(dateStr);
-      return d.toLocaleDateString('en-IN', {
+      return d.toLocaleDateString(dateLocale, {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
@@ -266,23 +277,23 @@ export default function ComplaintsPage() {
   };
 
   const sanitizeRole = (role?: string) => {
-    if (!role) return 'Municipal Authority';
+    if (!role) return t('myComplaints.role_authority');
     const r = role.toLowerCase();
-    if (r === 'citizen') return 'Citizen';
-    if (r === 'admin') return 'Municipal Administrator';
-    if (r === 'government') return 'Ward Officer';
-    return 'Civic Official';
+    if (r === 'citizen') return t('myComplaints.role_citizen');
+    if (r === 'admin') return t('myComplaints.role_admin');
+    if (r === 'government') return t('myComplaints.role_officer');
+    return t('myComplaints.role_official');
   };
 
   const filterTabs: { key: StatusFilter; label: string; color: string; icon: React.ReactNode }[] = [
-    { key: 'all',          label: 'All Complaints', color: '#475569', icon: <ClipboardList size={14} /> },
-    { key: 'SUBMITTED',    label: 'Submitted',      color: '#1d4ed8', icon: <Send size={14} /> },
-    { key: 'UNDER_REVIEW', label: 'Under Review',   color: '#b45309', icon: <Search size={14} /> },
-    { key: 'VERIFIED',     label: 'Verified',       color: '#0e7490', icon: <CheckCircle2 size={14} /> },
-    { key: 'ASSIGNED',     label: 'Assigned',       color: '#7e22ce', icon: <UserCheck size={14} /> },
-    { key: 'IN_PROGRESS',  label: 'In Progress',    color: '#1e40af', icon: <Loader2 size={14} /> },
-    { key: 'RESOLVED',     label: 'Resolved',       color: '#047857', icon: <CheckCircle size={14} /> },
-    { key: 'REJECTED',     label: 'Rejected',       color: '#b91c1c', icon: <XCircle size={14} /> },
+    { key: 'all',          label: t('myComplaints.all_complaints'), color: '#475569', icon: <ClipboardList size={14} /> },
+    { key: 'SUBMITTED',    label: statusName('SUBMITTED'), color: '#1d4ed8', icon: <Send size={14} /> },
+    { key: 'UNDER_REVIEW', label: statusName('UNDER_REVIEW'), color: '#b45309', icon: <Search size={14} /> },
+    { key: 'VERIFIED',     label: statusName('VERIFIED'), color: '#0e7490', icon: <CheckCircle2 size={14} /> },
+    { key: 'ASSIGNED',     label: statusName('ASSIGNED'), color: '#7e22ce', icon: <UserCheck size={14} /> },
+    { key: 'IN_PROGRESS',  label: statusName('IN_PROGRESS'), color: '#1e40af', icon: <Loader2 size={14} /> },
+    { key: 'RESOLVED',     label: statusName('RESOLVED'), color: '#047857', icon: <CheckCircle size={14} /> },
+    { key: 'REJECTED',     label: statusName('REJECTED'), color: '#b91c1c', icon: <XCircle size={14} /> },
   ];
 
   if (!mounted) return null;
@@ -306,10 +317,10 @@ export default function ComplaintsPage() {
                   marginBottom: 6,
                 }}
               >
-                <ClipboardList size={28} color="#2563eb" /> My Complaints
+                <ClipboardList size={28} color="#2563eb" /> {t('nav.complaints')}
               </h1>
               <p style={{ color: '#64748b', fontSize: '0.95rem', margin: 0 }}>
-                Track the end-to-end status workflow and resolution timeline of your civic reports.
+                {t('myComplaints.subtitle')}
               </p>
             </div>
 
@@ -329,7 +340,7 @@ export default function ComplaintsPage() {
                 boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
               }}
             >
-              <MapPin size={16} /> File New Complaint
+              <MapPin size={16} /> {t('myComplaints.file_new')}
             </a>
           </div>
         </div>
@@ -345,10 +356,10 @@ export default function ComplaintsPage() {
           }}
         >
           {[
-            { label: 'Total Filed', value: counts.all, color: '#2563eb', bg: '#eff6ff' },
-            { label: 'In Progress / Active', value: activeCount, color: '#f59e0b', bg: '#fffbeb' },
-            { label: 'Resolved', value: counts.RESOLVED, color: '#10b981', bg: '#ecfdf5' },
-            { label: 'Rejected', value: counts.REJECTED, color: '#ef4444', bg: '#fef2f2' },
+            { label: t('myComplaints.total'), value: counts.all, color: '#2563eb', bg: '#eff6ff' },
+            { label: t('myComplaints.active'), value: activeCount, color: '#f59e0b', bg: '#fffbeb' },
+            { label: statusName('RESOLVED'), value: counts.RESOLVED, color: '#10b981', bg: '#ecfdf5' },
+            { label: statusName('REJECTED'), value: counts.REJECTED, color: '#ef4444', bg: '#fef2f2' },
           ].map(s => (
             <div
               key={s.label}
@@ -403,7 +414,7 @@ export default function ComplaintsPage() {
             />
             <input
               type="text"
-              placeholder="Search complaints by Title, Category, Location, or ID (e.g. #CC-10)..."
+              placeholder={t('myComplaints.search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -420,7 +431,7 @@ export default function ComplaintsPage() {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
+                aria-label={t('myComplaints.clear_search')}
                 style={{
                   position: 'absolute',
                   right: 12,
@@ -439,7 +450,7 @@ export default function ComplaintsPage() {
           <button
             onClick={() => fetchComplaints(false)}
             disabled={isLoading || isRefreshing}
-            title="Refresh complaint list and statuses"
+            title={t('myComplaints.refresh_title')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -460,7 +471,7 @@ export default function ComplaintsPage() {
               className={isRefreshing || isLoading ? 'animate-spin' : ''}
               color="#2563eb"
             />
-            <span>Refresh</span>
+            <span>{t('myComplaints.refresh')}</span>
           </button>
         </div>
 
@@ -532,14 +543,14 @@ export default function ComplaintsPage() {
           {/* Priority filter pills */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginRight: 4 }}>
-              Priority:
+              {t('myComplaints.priority')}:
             </span>
             {[
-              { key: 'all', label: 'All', color: '#475569', bg: '#f1f5f9' },
-              { key: 'CRITICAL', label: 'Critical', color: '#991b1b', bg: '#fee2e2' },
-              { key: 'HIGH', label: 'High', color: '#c2410c', bg: '#ffedd5' },
-              { key: 'MEDIUM', label: 'Medium', color: '#1d4ed8', bg: '#eff6ff' },
-              { key: 'LOW', label: 'Low', color: '#475569', bg: '#f1f5f9' },
+              { key: 'all', label: t('myComplaints.all'), color: '#475569', bg: '#f1f5f9' },
+              { key: 'CRITICAL', label: priorityName('Critical'), color: '#991b1b', bg: '#fee2e2' },
+              { key: 'HIGH', label: priorityName('High'), color: '#c2410c', bg: '#ffedd5' },
+              { key: 'MEDIUM', label: priorityName('Medium'), color: '#1d4ed8', bg: '#eff6ff' },
+              { key: 'LOW', label: priorityName('Low'), color: '#475569', bg: '#f1f5f9' },
             ].map(p => {
               const isSelected = priorityFilter === p.key;
               return (
@@ -581,7 +592,7 @@ export default function ComplaintsPage() {
 
           {/* Sort By Toggle */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#64748b' }}>Sort:</span>
+            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#64748b' }}>{t('myComplaints.sort')}:</span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'date' | 'priority')}
@@ -597,8 +608,8 @@ export default function ComplaintsPage() {
                 cursor: 'pointer',
               }}
             >
-              <option value="date">Most Recent</option>
-              <option value="priority">Priority (Critical First)</option>
+              <option value="date">{t('myComplaints.most_recent')}</option>
+              <option value="priority">{t('myComplaints.priority_first')}</option>
             </select>
           </div>
         </div>
@@ -607,7 +618,7 @@ export default function ComplaintsPage() {
         {isLoading && (
           <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
             <Loader2 size={32} className="animate-spin" style={{ margin: '0 auto 12px' }} />
-            <div>Loading your complaints...</div>
+            <div>{t('myComplaints.loading')}</div>
           </div>
         )}
 
@@ -624,12 +635,12 @@ export default function ComplaintsPage() {
           >
             <ClipboardList size={48} color="#94a3b8" style={{ margin: '0 auto 16px' }} />
             <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-              {filter === 'all' ? 'No complaints filed yet' : `No complaints with status "${filter.replace('_', ' ')}"`}
+              {filter === 'all' ? t('myComplaints.none_yet') : t('myComplaints.none_with_status', { status: statusName(filter) })}
             </h3>
             <p style={{ color: '#94a3b8', fontSize: '0.88rem', marginBottom: 20 }}>
               {filter === 'all'
-                ? 'Report a civic problem like a pothole, broken streetlight, or garbage to track it here.'
-                : 'Select "All Complaints" to see all your submitted issues.'}
+                ? t('myComplaints.none_yet_hint')
+                : t('myComplaints.see_all_hint')}
             </p>
             {filter === 'all' && (
               <a
@@ -647,7 +658,7 @@ export default function ComplaintsPage() {
                   textDecoration: 'none',
                 }}
               >
-                <MapPin size={16} /> Report an Issue Now
+                <MapPin size={16} /> {t('myComplaints.report_now')}
               </a>
             )}
           </div>
@@ -718,7 +729,7 @@ export default function ComplaintsPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
                         <span
                           onClick={(e) => copyComplaintId(e, complaintIdFormatted)}
-                          title="Click to copy Complaint ID"
+                          title={t('myComplaints.copy_title')}
                           style={{
                             background: '#f1f5f9',
                             color: '#334155',
@@ -771,7 +782,7 @@ export default function ComplaintsPage() {
                           <MapPin size={13} color="#94a3b8" /> {c.location_approximate ? t('common.approximate_location') : (c.address_text?.split(',')[0] || t('home.location').split(',')[0])}
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 4, textTransform: 'capitalize' }}>
-                          <Building size={13} color="#94a3b8" /> {c.category?.replace('_', ' ')}
+                          <Building size={13} color="#94a3b8" /> {categoryName(c.category)}
                         </span>
                         {c.upvotes > 0 && (
                           <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -804,7 +815,7 @@ export default function ComplaintsPage() {
                             letterSpacing: '0.04em',
                           }}
                         >
-                          {pCfg.icon} {pCfg.label} Priority
+                          {pCfg.icon} {t('myComplaints.priority_badge', { level: priorityName(pCfg.label) })}
                         </div>
                       );
                     })()}
@@ -826,7 +837,7 @@ export default function ComplaintsPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {st.icon} {st.label}
+                      {st.icon} {statusName(normStatus)}
                     </div>
 
                     {/* Expand Chevron */}
@@ -882,7 +893,7 @@ export default function ComplaintsPage() {
                           }}
                         >
                           <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                            Resolution Workflow Progress
+                            {t('myComplaints.progress')}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             {(() => {
@@ -904,7 +915,7 @@ export default function ComplaintsPage() {
                                     textTransform: 'uppercase',
                                   }}
                                 >
-                                  {pCfg.icon} Priority: {pCfg.label}
+                                  {pCfg.icon} {t('myComplaints.priority_level', { level: priorityName(pCfg.label) })}
                                 </div>
                               );
                             })()}
@@ -919,7 +930,7 @@ export default function ComplaintsPage() {
                                 border: `1px solid ${st.borderColor}`,
                               }}
                             >
-                              Current Stage: {st.label}
+                              {t('myComplaints.current_stage', { status: statusName(normStatus) })}
                             </div>
                           </div>
                         </div>
@@ -1023,7 +1034,7 @@ export default function ComplaintsPage() {
                                     lineHeight: 1.2,
                                   }}
                                 >
-                                  {step.label}
+                                  {statusName(step.status)}
                                 </div>
 
                                 <div
@@ -1034,7 +1045,7 @@ export default function ComplaintsPage() {
                                     marginTop: 2,
                                   }}
                                 >
-                                  {isCompleted ? 'Completed' : (isCurrent ? 'In Stage' : 'Upcoming')}
+                                  {isCompleted ? t('myComplaints.completed') : (isCurrent ? t('myComplaints.in_stage') : t('myComplaints.upcoming'))}
                                 </div>
                               </div>
                             );
@@ -1056,7 +1067,7 @@ export default function ComplaintsPage() {
                         >
                           <div style={{ color: st.color, flexShrink: 0 }}>{st.icon}</div>
                           <div style={{ fontSize: '0.82rem', color: st.color, lineHeight: 1.5 }}>
-                            <strong>{st.label}:</strong> {st.description}
+                            <strong>{statusName(normStatus)}:</strong> {t(`myComplaints.stage.${normStatus}`, { defaultValue: st.description })}
                           </div>
                         </div>
                       </div>
@@ -1074,7 +1085,7 @@ export default function ComplaintsPage() {
                             gap: 8,
                           }}
                         >
-                          <Clock size={16} color="#2563eb" /> Complete Status History Log
+                          <Clock size={16} color="#2563eb" /> {t('myComplaints.history')}
                         </h4>
 
                         {(!c.status_history || c.status_history.length === 0) ? (
@@ -1087,7 +1098,7 @@ export default function ComplaintsPage() {
                               fontSize: '0.82rem',
                             }}
                           >
-                            No previous status transitions recorded yet.
+                            {t('myComplaints.no_history')}
                           </div>
                         ) : (
                           <div
@@ -1156,7 +1167,7 @@ export default function ComplaintsPage() {
                                           gap: 4,
                                         }}
                                       >
-                                        {hConfig.icon} {hConfig.label}
+                                        {hConfig.icon} {statusName(histNorm)}
                                       </span>
                                       {isLatest && (
                                         <span
@@ -1169,7 +1180,7 @@ export default function ComplaintsPage() {
                                             borderRadius: 8,
                                           }}
                                         >
-                                          Current Status
+                                          {t('myComplaints.current_status')}
                                         </span>
                                       )}
                                     </div>
@@ -1204,7 +1215,7 @@ export default function ComplaintsPage() {
                                     }}
                                   >
                                     <Shield size={12} color="#94a3b8" />
-                                    Updated by: <strong>{sanitizeRole(h.changed_by_role)}</strong>
+                                    {t('myComplaints.updated_by')} <strong>{sanitizeRole(h.changed_by_role)}</strong>
                                   </div>
                                 </div>
                               );
@@ -1223,7 +1234,7 @@ export default function ComplaintsPage() {
                             marginBottom: 12,
                           }}
                         >
-                          Complaint Details & Media
+                          {t('myComplaints.details')}
                         </h4>
 
                         <p
@@ -1234,7 +1245,7 @@ export default function ComplaintsPage() {
                             marginBottom: 16,
                           }}
                         >
-                          {c.description || 'No additional description provided.'}
+                          {c.description || t('myComplaints.no_description')}
                         </p>
 
                         <div
@@ -1246,24 +1257,24 @@ export default function ComplaintsPage() {
                           }}
                         >
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Category</div>
-                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a', textTransform: 'capitalize' }}>{c.category?.replace('_', ' ')}</div>
+                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>{t('myComplaints.category')}</div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a', textTransform: 'capitalize' }}>{categoryName(c.category)}</div>
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Ward</div>
+                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>{t('myComplaints.ward')}</div>
                             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
-                              {c.ward_number ? `Ward ${c.ward_number}` : t('common.ward_unavailable')}
+                              {c.ward_number ? t('myComplaints.ward_n', { n: c.ward_number }) : t('common.ward_unavailable')}
                             </div>
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Assigned Department</div>
-                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{c.department || c.assigned_to || 'Assigned to Ward Zone'}</div>
+                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>{t('myComplaints.department')}</div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{c.department ? departmentName(c.department) : c.assigned_to || t('myComplaints.department_fallback')}</div>
                             {c.department && (
-                              <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: 2 }}>{PROVISIONAL_DEPARTMENT_NOTE}</div>
+                              <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: 2 }}>{t('myComplaints.department_note')}</div>
                             )}
                           </div>
                           <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10 }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>Filed On</div>
+                            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', marginBottom: 2 }}>{t('myComplaints.filed_on')}</div>
                             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>{formatDateTime(c.created_at)}</div>
                           </div>
                         </div>
@@ -1282,7 +1293,7 @@ export default function ComplaintsPage() {
                         >
                           <MapPin size={15} color="#2563eb" style={{ marginTop: 2, flexShrink: 0 }} />
                           <div style={{ fontSize: '0.82rem', color: '#475569' }}>
-                            {c.location_approximate ? t('common.approximate_location') : (c.address_text || 'Location coordinates recorded on municipal map')}
+                            {c.location_approximate ? t('common.approximate_location') : (c.address_text || t('myComplaints.location_recorded'))}
                           </div>
                         </div>
 
@@ -1302,10 +1313,10 @@ export default function ComplaintsPage() {
                                 gap: 4,
                               }}
                             >
-                              <ImageIcon size={12} /> Complaint Photo
+                              <ImageIcon size={12} /> {t('myComplaints.photo')}
                             </div>
                             <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
-                              <PhotoView slot={before} alt="Complaint Evidence" onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
+                              <PhotoView slot={before} alt={t('myComplaints.photo_alt')} onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
                             </div>
                           </div>
                           )}
@@ -1324,10 +1335,10 @@ export default function ComplaintsPage() {
                                   gap: 4,
                                 }}
                               >
-                                <CheckCircle size={12} /> Resolution Evidence
+                                <CheckCircle size={12} /> {t('myComplaints.proof')}
                               </div>
                               <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #a7f3d0' }}>
-                                <PhotoView slot={after} alt="Resolved Proof" onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
+                                <PhotoView slot={after} alt={t('myComplaints.proof_alt')} onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
                               </div>
                             </div>
                           )}

@@ -71,7 +71,7 @@ interface StoreReport {
 }
 
 export default function ReportIssue() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [mounted, setMounted] = useState(false);
   const [pinLocation, setPinLocation] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
@@ -128,7 +128,7 @@ export default function ReportIssue() {
   const handleSetLocation = async (lat: number, lng: number) => {
     setPinLocation({ lat, lng });
     setLocating(true);
-    setLocationMsg('Fetching address...');
+    setLocationMsg(t('reportPage.fetching_address'));
     addressDirty.current = false;
     reverseAbort.current?.abort();
     const controller = new AbortController();
@@ -159,7 +159,7 @@ export default function ReportIssue() {
     e.preventDefault();
     if (!searchQuery.trim() || isSearching) return;
     setIsSearching(true);
-    setLocationMsg('Searching...');
+    setLocationMsg(t('reportPage.searching'));
     try {
       const res = await nominatimFetch('search', { format: 'json', q: searchQuery.trim(), limit: '1' });
       if (!res.ok) throw new Error(`Search failed with status ${res.status}.`);
@@ -172,11 +172,11 @@ export default function ReportIssue() {
         setAddressText(result.display_name);
         setLocationMsg(t('report.locationSet'));
       } else {
-        toast.error('Location not found.');
+        toast.error(t('reportPage.not_found'));
         setLocationMsg('');
       }
     } catch (err) {
-      toast.error('Search failed.');
+      toast.error(t('reportPage.search_failed'));
       setLocationMsg('');
     } finally {
       setIsSearching(false);
@@ -189,7 +189,7 @@ export default function ReportIssue() {
       return;
     }
     setLocating(true);
-    setLocationMsg('Getting location...');
+    setLocationMsg(t('reportPage.getting_location'));
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         handleSetLocation(pos.coords.latitude, pos.coords.longitude);
@@ -237,7 +237,7 @@ export default function ReportIssue() {
         : err.response?.status === 429 ? t('limits.rate_limited') : (err.response?.data?.error || t('common.error'));
       toast.error(msg);
       if (err.response?.status === 401) {
-        toast.error('Please login first.');
+        toast.error(t('reportPage.login_first'));
       }
     } finally {
       setSubmitting(false);
@@ -264,10 +264,10 @@ export default function ReportIssue() {
     }
     try {
       await updateReportStatus(id, sUpper, 'Status updated by ward officer');
-      toast.success(t('report.statusUpdated', 'Status updated successfully!'));
+      toast.success(t('reportPage.status_updated'));
       fetchReports();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to update status');
+      toast.error(err.response?.data?.error || t('reportPage.status_failed'));
     }
   };
 
@@ -285,12 +285,12 @@ export default function ReportIssue() {
         undefined,
         afterPhotoBase64 || undefined
       );
-      toast.success('Issue marked as resolved!');
+      toast.success(t('reportPage.resolved_done'));
       setResolvingIssueId(null);
       setAfterPhotoBase64(null);
       fetchReports();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to resolve issue');
+      toast.error(err.response?.data?.error || t('reportPage.resolve_failed'));
     }
   };
 
@@ -423,7 +423,7 @@ export default function ReportIssue() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search area or address..."
+                placeholder={t('reportPage.search_placeholder')}
                 style={{
                   flex: 1, padding: '6px 12px', borderRadius: 20, border: 'none',
                   fontSize: '0.85rem', outline: 'none'
@@ -498,7 +498,7 @@ export default function ReportIssue() {
                               {CATEGORY_ICONS[r.category] || <MapPin size={14} />} {r.title}
                             </div>
                             <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: 6 }}>
-                              {r.location_approximate ? t('common.approximate_location') : (r.address_text || 'Location reported')}
+                              {r.location_approximate ? t('common.approximate_location') : (r.address_text || t('reportPage.location_reported'))}
                             </div>
                             <span
                               style={{
@@ -518,7 +518,7 @@ export default function ReportIssue() {
                     ))}
                     {pinLocation && (
                       <Marker position={[pinLocation.lat, pinLocation.lng]}>
-                        <Popup><MapPin size={14} /> Your report location</Popup>
+                        <Popup><MapPin size={14} /> {t('reportPage.your_location')}</Popup>
                       </Marker>
                     )}
                   </MapContainer>
@@ -526,7 +526,7 @@ export default function ReportIssue() {
               })()
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
-                Loading map...
+                {t('reportPage.loading_map')}
               </div>
             )}
           </div>
@@ -562,7 +562,7 @@ export default function ReportIssue() {
           style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20, alignSelf: 'start' }}
         >
           <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ClipboardList size={20} /> Issue Details
+            <ClipboardList size={20} /> {t('reportPage.issue_details')}
           </h2>
 
           {/* Category */}
@@ -630,7 +630,7 @@ export default function ReportIssue() {
           {/* Photo */}
           <div className="form-group">
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MapPin size={16} /> Before Photo (Required)
+              <MapPin size={16} /> {t('reportPage.before_required')}
             </label>
             <div
               onClick={() => {
@@ -664,7 +664,7 @@ export default function ReportIssue() {
                 <div style={{ position: 'relative' }}>
                   <img
                     src={safeImageSrc(photoBase64) ?? undefined}
-                    alt="Before preview"
+                    alt={t('reportPage.before_preview')}
                     style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 8 }}
                   />
                   <button
@@ -680,7 +680,7 @@ export default function ReportIssue() {
                     }}
                   >×</button>
                   <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--color-primary)', fontWeight: 600 }}>
-                    ✓ Photo ready — click to change
+                    {t('reportPage.photo_ready')}
                   </div>
                 </div>
               ) : (
@@ -689,10 +689,10 @@ export default function ReportIssue() {
                     <AlertCircle size={36} />
                   </div>
                   <div style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem', marginBottom: 4 }}>
-                    Click to upload or drag & drop the 'Before' photo
+                    {t('reportPage.upload_prompt')}
                   </div>
                   <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>
-                    JPG, PNG, WEBP up to 5MB
+                    {t('reportPage.formats')}
                   </div>
                 </>
               )}
@@ -741,7 +741,7 @@ export default function ReportIssue() {
           >
             <Shield size={16} color="#2563eb" style={{ flexShrink: 0 }} />
             <span>
-              <strong>Smart Urgency Triage:</strong> Issues are automatically prioritized based on public safety hazards (e.g. gas leaks and major pipeline bursts are escalated to High/Critical). Routine repairs default to Medium/Low.
+              <strong>{t('reportPage.triage_title')}</strong> {t('reportPage.triage_body')}
             </span>
           </div>
 
@@ -769,7 +769,7 @@ export default function ReportIssue() {
             background: '#f8fafc', borderRadius: 16, border: '1.5px dashed #e2e8f0',
             color: 'var(--text-muted)', fontSize: '0.9rem',
           }}>
-            No issues reported yet. Be the first to report an issue! 📍
+            {t('reportPage.none_reported')}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -798,7 +798,7 @@ export default function ReportIssue() {
                         {r.title}
                       </div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2, textTransform: 'capitalize' }}>
-                        {r.category.replace('_', ' ')}
+                        {t(`report.categories.${r.category}`, { defaultValue: r.category.replace('_', ' ') })}
                       </div>
                     </div>
                   </div>
@@ -806,14 +806,14 @@ export default function ReportIssue() {
                   {userRole === 'government' ? (
                     resolvingIssueId === r.id ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #cbd5e1' }}>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>Upload proof of resolution:</div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>{t('reportPage.upload_proof')}</div>
                         <input type="file" accept={IMAGE_INPUT_ACCEPT} onChange={handleAfterPhotoUpload} style={{ fontSize: '0.8rem' }} />
                         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                           <button onClick={() => confirmResolution(r.id)} className="btn-primary" style={{ padding: '4px 12px', fontSize: '0.75rem', borderRadius: 4 }}>
-                            Confirm
+                            {t('reportPage.confirm')}
                           </button>
                           <button onClick={cancelResolution} className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.75rem', borderRadius: 4 }}>
-                            Cancel
+                            {t('common.cancel')}
                           </button>
                         </div>
                       </div>
@@ -828,13 +828,13 @@ export default function ReportIssue() {
                           border: '1px solid #cbd5e1', cursor: 'pointer', outline: 'none'
                         }}
                       >
-                        <option value="SUBMITTED">Submitted</option>
-                        <option value="UNDER_REVIEW">Under Review</option>
-                        <option value="VERIFIED">Verified</option>
-                        <option value="ASSIGNED">Assigned</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="RESOLVED">Resolved</option>
-                        <option value="REJECTED">Rejected</option>
+                        <option value="SUBMITTED">{t('report.status.SUBMITTED')}</option>
+                        <option value="UNDER_REVIEW">{t('report.status.UNDER_REVIEW')}</option>
+                        <option value="VERIFIED">{t('report.status.VERIFIED')}</option>
+                        <option value="ASSIGNED">{t('report.status.ASSIGNED')}</option>
+                        <option value="IN_PROGRESS">{t('report.status.IN_PROGRESS')}</option>
+                        <option value="RESOLVED">{t('report.status.RESOLVED')}</option>
+                        <option value="REJECTED">{t('report.status.REJECTED')}</option>
                       </select>
                     )
                   ) : !r.is_verified && r.status.toUpperCase() !== 'REJECTED' ? (
@@ -843,7 +843,7 @@ export default function ReportIssue() {
                       background: '#fffbeb', color: '#b45309',
                       textTransform: 'uppercase', letterSpacing: '0.04em',
                     }}>
-                      Under Review
+                      {t('report.status.UNDER_REVIEW')}
                     </span>
                   ) : (
                     <span style={{
@@ -852,7 +852,7 @@ export default function ReportIssue() {
                       color: STATUS_STYLES[r.status]?.color || '#64748b',
                       textTransform: 'uppercase', letterSpacing: '0.04em',
                     }}>
-                      {STATUS_STYLES[r.status]?.label || t(`report.status.${r.status}`, r.status)}
+                      {t(`report.status.${r.status}`, r.status)}
                     </span>
                   )}
                 </div>
@@ -877,14 +877,14 @@ export default function ReportIssue() {
                       }}>
                         {before.state !== 'none' && (
                           <div style={{ flex: 1, position: 'relative' }}>
-                            <PhotoView slot={before} alt="Before" onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
-                            {before.state === 'ready' && after.state === 'ready' && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>Before</div>}
+                            <PhotoView slot={before} alt={t('reportPage.before')} onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
+                            {before.state === 'ready' && after.state === 'ready' && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>{t('reportPage.before')}</div>}
                           </div>
                         )}
                         {after.state !== 'none' && (
                           <div style={{ flex: 1, position: 'relative' }}>
-                            <PhotoView slot={after} alt="After" onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
-                            {after.state === 'ready' && <div style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>After</div>}
+                            <PhotoView slot={after} alt={t('reportPage.after')} onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
+                            {after.state === 'ready' && <div style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>{t('reportPage.after')}</div>}
                           </div>
                         )}
                       </div>
@@ -905,11 +905,11 @@ export default function ReportIssue() {
                       </span>
                     )}
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={12} /> {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      <Clock size={12} /> {new Date(r.created_at).toLocaleDateString(i18n.language === 'kn' ? 'kn-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </span>
                     {r.upvotes > 0 && (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <ThumbsUp size={12} /> {r.upvotes} upvotes
+                        <ThumbsUp size={12} /> {t('reportPage.upvotes', { n: r.upvotes })}
                       </span>
                     )}
                   </div>
