@@ -31,6 +31,7 @@ import {
   AnalyticsData,
   AnalyticsFilters,
 } from '@/lib/api';
+import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { IMAGE_INPUT_ACCEPT, readImageFile, safeImageSrc } from '@/lib/imageValidation';
 import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { OSM_COPYRIGHT_URL, nominatimFetch } from '@/lib/geocoding';
@@ -42,7 +43,6 @@ import {
   CheckCircle2,
   Users,
   Landmark,
-  Camera,
   Shield,
   Search,
   Video,
@@ -1595,7 +1595,7 @@ export default function GovernmentDashboard() {
                 </thead>
                 <tbody>
                   {unverifiedReports.map(r => (
-                    <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <tr key={r.id} data-testid="verify-row" style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '16px 16px', fontWeight: 600 }}>
                         <div style={{ color: '#0f172a' }}>{r.title}</div>
                         <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2, textTransform: 'capitalize' }}>
@@ -1606,11 +1606,13 @@ export default function GovernmentDashboard() {
                         <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {r.description}
                         </div>
-                        {safeImageSrc(r.photo_url) && (
-                          <a href={safeImageSrc(r.photo_url) ?? undefined} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: '#3b82f6', display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                            <Camera size={12} /> {t('government.ui.view_photo')}
-                          </a>
-                        )}
+                        <ReportPhotos report={r}>
+                          {({ before, fail }) => (before.state === 'none' ? null : (
+                            <div style={{ marginTop: 6, width: 120 }}>
+                              <PhotoView slot={before} alt={t('government.ui.view_photo')} onFail={fail} style={{ display: 'block', width: 120, height: 80, borderRadius: 8 }} />
+                            </div>
+                          ))}
+                        </ReportPhotos>
                       </td>
                       <td style={{ padding: '16px 16px', color: '#64748b' }}>
                         <div style={{ fontWeight: 700, color: (r.report_count || 1) >= approvalThreshold ? '#10b981' : '#f59e0b', fontSize: '1.1rem' }}>

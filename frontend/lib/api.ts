@@ -153,6 +153,9 @@ export interface Report {
   upvotes: number;
   photo_url: string | null;
   after_photo_url: string | null;
+  /** Lists only: a photo exists even when it was too large to include. */
+  has_photo?: boolean;
+  has_after_photo?: boolean;
   resolved_at?: string | null;
   reporter_name: string;
   is_verified: boolean;
@@ -658,8 +661,9 @@ export async function updateBudgetItem(id: string | number, changes: Partial<Bud
 
 // ── Forum ───────────────────────────────────────────────────────────────────
 export async function getForumPosts(ward?: number) {
-  const query = ward ? `?ward=${encodeURIComponent(String(ward))}` : '';
-  return { data: await apiRequest<{ posts: ForumPost[] }>(`/api/forum${query}`) };
+  const query = new URLSearchParams({ limit: '100' });
+  if (ward) query.set('ward', String(ward));
+  return { data: await apiRequest<{ posts: ForumPost[]; total: number }>(`/api/forum?${query}`) };
 }
 
 export async function createForumPost(data: { title?: string; body: string; ward_number?: number; parent_id?: number | string }) {

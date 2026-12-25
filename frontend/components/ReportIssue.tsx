@@ -1,5 +1,6 @@
 'use client';
 
+import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,8 @@ interface StoreReport {
   upvotes: number;
   photo_url: string | null;
   after_photo_url?: string | null;
+  has_photo?: boolean;
+  has_after_photo?: boolean;
   is_verified?: boolean;
   reporter_name: string;
   created_at: string;
@@ -773,6 +776,7 @@ export default function ReportIssue() {
             {reports.map((r, i) => (
               <div
                 key={r.id}
+                data-testid="report-card"
                 className="civic-card animate-fade-in-up"
                 style={{ padding: 0, overflow: 'hidden', animationDelay: `${i * 80}ms` }}
               >
@@ -865,23 +869,27 @@ export default function ReportIssue() {
                   )}
 
                   {/* Photo display */}
-                  {safeImageSrc(r.photo_url) && (
-                    <div style={{
-                      marginBottom: 14, borderRadius: 10, overflow: 'hidden',
-                      border: '1px solid #e2e8f0', display: 'flex', gap: 8
-                    }}>
-                      <div style={{ flex: 1, position: 'relative' }}>
-                        <img src={safeImageSrc(r.photo_url) ?? undefined} alt="Before" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
-                        {safeImageSrc(r.after_photo_url) && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>Before</div>}
+                  <ReportPhotos report={r}>
+                    {({ before, after, fail }) => (before.state === 'none' && after.state === 'none' ? null : (
+                      <div style={{
+                        marginBottom: 14, borderRadius: 10, overflow: 'hidden',
+                        border: '1px solid #e2e8f0', display: 'flex', alignItems: 'flex-start', gap: 8
+                      }}>
+                        {before.state !== 'none' && (
+                          <div style={{ flex: 1, position: 'relative' }}>
+                            <PhotoView slot={before} alt="Before" onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
+                            {before.state === 'ready' && after.state === 'ready' && <div style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>Before</div>}
+                          </div>
+                        )}
+                        {after.state !== 'none' && (
+                          <div style={{ flex: 1, position: 'relative' }}>
+                            <PhotoView slot={after} alt="After" onFail={fail} style={{ display: 'block', width: '100%', height: 160 }} />
+                            {after.state === 'ready' && <div style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>After</div>}
+                          </div>
+                        )}
                       </div>
-                      {safeImageSrc(r.after_photo_url) && (
-                        <div style={{ flex: 1, position: 'relative' }}>
-                          <img src={safeImageSrc(r.after_photo_url) ?? undefined} alt="After" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
-                          <div style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem' }}>After</div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                    ))}
+                  </ReportPhotos>
 
                   {/* Meta info row */}
                   <div style={{

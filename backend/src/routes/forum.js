@@ -24,7 +24,7 @@ router.get('/', async (req, res) => {
       let posts = db.store.forum_posts.filter(p => !p.parent_id && !p.is_deleted);
       if (ward) posts = posts.filter(p => p.ward_number === parseInt(ward));
       posts.sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0) || new Date(b.created_at) - new Date(a.created_at));
-      return res.json({ posts: posts.slice(offset, offset + parseInt(limit)) });
+      return res.json({ posts: posts.slice(offset, offset + parseInt(limit)), total: posts.length });
     }
     const result = await db.query(
       `SELECT p.id, p.title, p.body, p.upvotes, p.is_pinned, p.created_at, p.ward_number,
@@ -35,7 +35,12 @@ router.get('/', async (req, res) => {
        ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT $1 OFFSET $2`,
       ward ? [parseInt(limit), offset, parseInt(ward)] : [parseInt(limit), offset]
     );
-    res.json({ posts: result.rows });
+    const count = await db.query(
+      `SELECT COUNT(*)::int AS total FROM forum_posts p
+       WHERE p.parent_id IS NULL AND p.is_deleted = FALSE ${ward ? 'AND p.ward_number = $1' : ''}`,
+      ward ? [parseInt(ward)] : []
+    );
+    res.json({ posts: result.rows, total: count.rows[0].total });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch forum posts.' });

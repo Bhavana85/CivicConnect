@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
+import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus, PROVISIONAL_DEPARTMENT_NOTE } from '@/lib/api';
-import { safeImageSrc } from '@/lib/imageValidation';
 import FeedbackForm from '@/components/FeedbackForm';
 import {
   ClipboardList,
@@ -138,15 +138,6 @@ const REJECTED_WORKFLOW_STEPS: { status: ReportStatus; label: string; icon: Reac
   { status: 'UNDER_REVIEW', label: 'Under Review', icon: <Search size={14} /> },
   { status: 'REJECTED',     label: 'Rejected',     icon: <XCircle size={14} /> },
 ];
-
-const CATEGORY_IMAGES: Record<string, string> = {
-  pothole: 'https://images.unsplash.com/photo-1594818898109-44704f1098e3?auto=format&fit=crop&w=800&q=80',
-  streetlight: 'https://images.unsplash.com/photo-1617953141700-ace986f13467?auto=format&fit=crop&w=800&q=80',
-  water: 'https://images.unsplash.com/photo-1583245177184-4ab53e73e26c?auto=format&fit=crop&w=800&q=80',
-  sewage: 'https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=800&q=80',
-  garbage: 'https://images.unsplash.com/photo-1604187351574-c75ca79f5807?auto=format&fit=crop&w=800&q=80',
-  other: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=800&q=80',
-};
 
 export default function ComplaintsPage() {
   const { t } = useTranslation();
@@ -669,8 +660,6 @@ export default function ComplaintsPage() {
               const normStatus = normalizeStatus(c.status);
               const st = STATUS_CONFIG[normStatus] || DEFAULT_STATUS_CONFIG;
               const isExpanded = expandedId === c.id;
-              const photoUrl = safeImageSrc(c.photo_url) || CATEGORY_IMAGES[c.category] || CATEGORY_IMAGES.other;
-              const afterPhotoUrl = safeImageSrc(c.after_photo_url);
               const complaintIdFormatted = `#CC-${String(c.id).slice(0, 8).toUpperCase()}`;
 
               // Determine timeline steps
@@ -679,8 +668,10 @@ export default function ComplaintsPage() {
               const currentStepIdx = timelineSteps.findIndex(s => s.status === normStatus);
 
               return (
+                <ReportPhotos key={c.id} report={c}>
+                {({ before, after, fail }) => (
                 <div
-                  key={c.id}
+                  data-testid="complaint-card"
                   className="animate-fade-in-up"
                   style={{
                     background: 'white',
@@ -694,6 +685,7 @@ export default function ComplaintsPage() {
                 >
                   {/* Card Header */}
                   <div
+                    data-testid="complaint-header"
                     onClick={() => setExpandedId(isExpanded ? null : c.id)}
                     style={{
                       display: 'flex',
@@ -705,26 +697,21 @@ export default function ComplaintsPage() {
                       background: isExpanded ? '#fafbfc' : 'white',
                     }}
                   >
-                    {/* Thumbnail */}
-                    <div
-                      style={{
-                        width: 60,
-                        height: 60,
-                        borderRadius: 12,
-                        overflow: 'hidden',
-                        flexShrink: 0,
-                        border: '1px solid #e2e8f0',
-                      }}
-                    >
-                      <img
-                        src={photoUrl}
-                        alt={c.title}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = CATEGORY_IMAGES.other;
+                    {/* Thumbnail: only for a complaint that has a photo */}
+                    {before.state !== 'none' && (
+                      <div
+                        style={{
+                          width: 60,
+                          height: 60,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          flexShrink: 0,
+                          border: '1px solid #e2e8f0',
                         }}
-                      />
-                    </div>
+                      >
+                        <PhotoView slot={before} alt={c.title} onFail={fail} compact style={{ width: 60, height: 60 }} />
+                      </div>
+                    )}
 
                     {/* Info */}
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1301,6 +1288,7 @@ export default function ComplaintsPage() {
 
                         {/* Photos */}
                         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                          {before.state !== 'none' && (
                           <div style={{ flex: '1 1 220px' }}>
                             <div
                               style={{
@@ -1316,27 +1304,13 @@ export default function ComplaintsPage() {
                             >
                               <ImageIcon size={12} /> Complaint Photo
                             </div>
-                            <div
-                              style={{
-                                borderRadius: 12,
-                                overflow: 'hidden',
-                                height: 170,
-                                background: '#f1f5f9',
-                                border: '1px solid #e2e8f0',
-                              }}
-                            >
-                              <img
-                                src={photoUrl}
-                                alt="Complaint Evidence"
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).src = CATEGORY_IMAGES.other;
-                                }}
-                              />
+                            <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+                              <PhotoView slot={before} alt="Complaint Evidence" onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
                             </div>
                           </div>
+                          )}
 
-                          {normStatus === 'RESOLVED' && afterPhotoUrl && (
+                          {normStatus === 'RESOLVED' && after.state !== 'none' && (
                             <div style={{ flex: '1 1 220px' }}>
                               <div
                                 style={{
@@ -1352,20 +1326,8 @@ export default function ComplaintsPage() {
                               >
                                 <CheckCircle size={12} /> Resolution Evidence
                               </div>
-                              <div
-                                style={{
-                                  borderRadius: 12,
-                                  overflow: 'hidden',
-                                  height: 170,
-                                  background: '#f1f5f9',
-                                  border: '1px solid #a7f3d0',
-                                }}
-                              >
-                                <img
-                                  src={afterPhotoUrl}
-                                  alt="Resolved Proof"
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                />
+                              <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid #a7f3d0' }}>
+                                <PhotoView slot={after} alt="Resolved Proof" onFail={fail} style={{ display: 'block', width: '100%', height: 170 }} />
                               </div>
                             </div>
                           )}
@@ -1375,6 +1337,8 @@ export default function ComplaintsPage() {
                     </div>
                   )}
                 </div>
+                )}
+                </ReportPhotos>
               );
             })}
           </div>

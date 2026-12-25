@@ -541,6 +541,7 @@ const en = {
     image_alt: 'Community meeting',
   },
   time: { just_now: 'Just now', minutes: '{{n}}m ago', hours: '{{n}}h ago', days: '{{n}}d ago' },
+  photos: { unavailable: 'Photo unavailable' },
   resolve: {
     heading: 'Resolve Issue', intro: 'Upload a photograph showing the resolved issue as proof of completion.',
     upload_label: 'Upload Resolution Photo', preview_alt: 'Resolution preview', ready: 'Photo ready. Click to change.',
@@ -1112,6 +1113,7 @@ const kn: typeof en = {
     image_alt: 'ಸಮುದಾಯ ಸಭೆ',
   },
   time: { just_now: 'ಈಗಷ್ಟೇ', minutes: '{{n}} ನಿಮಿಷಗಳ ಹಿಂದೆ', hours: '{{n}} ಗಂಟೆಗಳ ಹಿಂದೆ', days: '{{n}} ದಿನಗಳ ಹಿಂದೆ' },
+  photos: { unavailable: 'ಫೋಟೋ ಲಭ್ಯವಿಲ್ಲ' },
   resolve: {
     heading: 'ಸಮಸ್ಯೆ ಪರಿಹರಿಸಿ', intro: 'ಕೆಲಸ ಪೂರ್ಣಗೊಂಡಿರುವುದಕ್ಕೆ ಸಾಕ್ಷಿಯಾಗಿ ಪರಿಹಾರವಾದ ಸಮಸ್ಯೆಯ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
     upload_label: 'ಪರಿಹಾರದ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', preview_alt: 'ಪರಿಹಾರದ ಫೋಟೋ ಮುನ್ನೋಟ', ready: 'ಫೋಟೋ ಸಿದ್ಧವಾಗಿದೆ. ಬದಲಿಸಲು ಕ್ಲಿಕ್ ಮಾಡಿ.',

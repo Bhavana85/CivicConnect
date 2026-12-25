@@ -7,6 +7,7 @@ import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { MapPin, MessageCircle, ThumbsUp, CheckCircle, Clock, AlertTriangle, Send, ChevronDown, ChevronUp, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Check, X, Loader, User, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CharCounter from '@/components/CharCounter';
+import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { isTooLong } from '@/lib/limits';
 import {
   getComments, addComment, updateReportStatus, getSupport, supportReport, unsupportReport,
@@ -16,15 +17,6 @@ import { IMAGE_INPUT_ACCEPT, imageValueError, readImageFile, safeImageSrc } from
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   pothole: <AlertCircle size={14} />, streetlight: <Lightbulb size={14} />, water: <Droplets size={14} />, sewage: <HardHat size={14} />, garbage: <Trash2 size={14} />, other: <MapPin size={14} />,
-};
-
-const CATEGORY_IMAGES: Record<string, string> = {
-  pothole: 'https://images.unsplash.com/photo-1594818898109-44704f1098e3?auto=format&fit=crop&w=800&q=80',
-  streetlight: 'https://images.unsplash.com/photo-1617953141700-ace986f13467?auto=format&fit=crop&w=800&q=80',
-  water: 'https://images.unsplash.com/photo-1583245177184-4ab53e73e26c?auto=format&fit=crop&w=800&q=80',
-  sewage: 'https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=800&q=80',
-  garbage: 'https://images.unsplash.com/photo-1604187351574-c75ca79f5807?auto=format&fit=crop&w=800&q=80',
-  other: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=800&q=80',
 };
 
 const STATUS_CONFIG: Record<string, { bg: string; color: string; icon: React.ReactNode; label: string }> = {
@@ -61,8 +53,10 @@ interface IssueCardProps {
     priority?: string;
     address_text: string;
     location_approximate?: boolean;
-    photo_url: string;
-    after_photo_url?: string;
+    photo_url?: string | null;
+    after_photo_url?: string | null;
+    has_photo?: boolean;
+    has_after_photo?: boolean;
     upvotes: number;
     created_at: string;
     reporter_name?: string;
@@ -245,7 +239,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
         undefined,
         afterPhotoUrl
       );
-      setLocalIssue({ ...localIssue, status: 'RESOLVED', after_photo_url: afterPhotoUrl });
+      setLocalIssue({ ...localIssue, status: 'RESOLVED', after_photo_url: afterPhotoUrl, has_after_photo: true });
       setResolveModal(false);
       setAfterPhotoUrl('');
       toast.success(t('resolve.done'));
@@ -258,11 +252,12 @@ export default function IssueCard({ issue }: IssueCardProps) {
 
   const normStatus = localIssue.status?.toUpperCase() === 'PENDING' ? 'SUBMITTED' : (localIssue.status?.toUpperCase() || 'SUBMITTED');
   const statusCfg = STATUS_CONFIG[normStatus] || STATUS_CONFIG[localIssue.status] || STATUS_CONFIG.SUBMITTED;
-  const displayPhoto = safeImageSrc(localIssue.photo_url) || CATEGORY_IMAGES[localIssue.category] || CATEGORY_IMAGES.other;
-  const displayAfterPhoto = safeImageSrc(localIssue.after_photo_url);
+  // A resolution photo belongs to a resolved complaint only.
+  const photoReport = normStatus === 'RESOLVED' ? localIssue : { ...localIssue, after_photo_url: null, has_after_photo: false };
 
   return (
     <div
+      data-testid="issue-card"
       style={{
         background: 'white',
         borderRadius: 16,
@@ -360,51 +355,60 @@ export default function IssueCard({ issue }: IssueCardProps) {
       </div>
 
       {/* ── Image / Before-After ── */}
-      {displayPhoto && (
-        <div style={{ position: 'relative', width: '100%', height: 260, background: '#f1f5f9', overflow: 'hidden' }}>
-          {localIssue.status === 'resolved' && displayAfterPhoto ? (
-            <div
-              style={{ position: 'absolute', inset: 0, userSelect: 'none', overflow: 'hidden', cursor: 'ew-resize' }}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-                setSliderPosition((x / rect.width) * 100);
-              }}
-              onTouchMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const touch = e.touches[0];
-                const x = Math.max(0, Math.min(touch.clientX - rect.left, rect.width));
-                setSliderPosition((x / rect.width) * 100);
-              }}
-            >
-              <img src={displayAfterPhoto} alt={t('resolve.after')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-              <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.after')}</div>
-
-              <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', width: `${sliderPosition}%` }}>
-                <img src={displayPhoto} alt={t('resolve.before')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', maxWidth: 'none' }} />
-                <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(15,23,42,0.6)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.before')}</div>
+      <ReportPhotos report={photoReport}>
+        {({ before, after, fail }) => {
+          if (before.state !== 'ready' || after.state !== 'ready') {
+            if (before.state === 'none' && after.state === 'none') return null;
+            return (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+                {before.state !== 'none' && <div style={{ flex: 1 }}><PhotoView slot={before} alt={t('resolve.photo_alt')} onFail={fail} style={{ display: 'block', width: '100%', height: 260 }} /></div>}
+                {after.state !== 'none' && <div style={{ flex: 1 }}><PhotoView slot={after} alt={t('resolve.after')} onFail={fail} style={{ display: 'block', width: '100%', height: 260 }} /></div>}
               </div>
+            );
+          }
+          return (
+            <div style={{ position: 'relative', width: '100%', height: 260, background: '#f1f5f9', overflow: 'hidden' }}>
+              <div
+                style={{ position: 'absolute', inset: 0, userSelect: 'none', overflow: 'hidden', cursor: 'ew-resize' }}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+                  setSliderPosition((x / rect.width) * 100);
+                }}
+                onTouchMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const touch = e.touches[0];
+                  const x = Math.max(0, Math.min(touch.clientX - rect.left, rect.width));
+                  setSliderPosition((x / rect.width) * 100);
+                }}
+              >
+                <img src={after.src} alt={t('resolve.after')} onError={() => fail(after.src)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.after')}</div>
 
-              <div style={{
-                position: 'absolute', top: 0, bottom: 0, width: 3,
-                background: 'white', left: `${sliderPosition}%`, cursor: 'ew-resize',
-                boxShadow: '0 0 10px rgba(0,0,0,0.4)',
-              }}>
+                <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', width: `${sliderPosition}%` }}>
+                  <img src={before.src} alt={t('resolve.before')} onError={() => fail(before.src)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', maxWidth: 'none' }} />
+                  <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(15,23,42,0.6)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.before')}</div>
+                </div>
+
                 <div style={{
-                  position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-                  width: 32, height: 32, background: 'white', borderRadius: '50%',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+                  position: 'absolute', top: 0, bottom: 0, width: 3,
+                  background: 'white', left: `${sliderPosition}%`, cursor: 'ew-resize',
+                  boxShadow: '0 0 10px rgba(0,0,0,0.4)',
                 }}>
-                  <span style={{ fontSize: '0.7rem', color: '#64748b' }}>⟷</span>
+                  <div style={{
+                    position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+                    width: 32, height: 32, background: 'white', borderRadius: '50%',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+                  }}>
+                    <span style={{ fontSize: '0.7rem', color: '#64748b' }}>⟷</span>
+                  </div>
                 </div>
               </div>
             </div>
-          ) : (
-            <img src={displayPhoto} alt={t('resolve.photo_alt')} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          )}
-        </div>
-      )}
+          );
+        }}
+      </ReportPhotos>
 
       {/* ── Description ── */}
       <div style={{ padding: '20px 24px' }}>

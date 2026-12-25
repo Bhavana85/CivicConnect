@@ -51,6 +51,8 @@ export default function ForumPage() {
 
   // General discussion
   const [forumPosts, setForumPosts] = useState<any[]>([]);
+  // null until the server has answered: the tab shows no number rather than a wrong one.
+  const [postsTotal, setPostsTotal] = useState<number | null>(null);
   const [postsLoading, setPostsLoading] = useState(true);
   const [postsError, setPostsError] = useState(false);
   const [repliesState, setRepliesState] = useState<Record<string, 'loading' | 'error' | 'ready'>>({});
@@ -94,9 +96,10 @@ export default function ForumPage() {
       const res = await getForumPosts();
       const posts = res.data.posts || [];
       setForumPosts(posts.sort((a: any, b: any) => (b.upvotes || 0) - (a.upvotes || 0)));
+      setPostsTotal(typeof res.data.total === 'number' ? res.data.total : null);
       setPostsError(false);
     } catch {
-      setForumPosts([]); setPostsError(true);
+      setForumPosts([]); setPostsTotal(null); setPostsError(true);
     }
     setPostsLoading(false);
   }, []);
@@ -243,8 +246,8 @@ export default function ForumPage() {
   };
 
   const tabs = [
-    { key: 'complaints' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MapPin size={16} /> {t('forum.tab_complaints')}</span>, count: total },
-    { key: 'general' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MessageSquare size={16} /> {t('forum.tab_general')}</span>, count: forumPosts.length },
+    { key: 'complaints' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MapPin size={16} /> {t('forum.tab_complaints')}</span>, count: complaintsState === 'ready' ? total : null },
+    { key: 'general' as Tab, label: <span style={{display:'flex', alignItems:'center', gap:6}}><MessageSquare size={16} /> {t('forum.tab_general')}</span>, count: postsTotal },
   ].filter(tab => !isStaff || tab.key === 'complaints');
 
   const selectStyle = { padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.85rem', background: 'white', outline: 'none', cursor: 'pointer' } as const;
@@ -369,7 +372,7 @@ export default function ForumPage() {
           zIndex: 10, paddingTop: 4,
         }}>
           {tabs.map(tab => (
-            <button key={tab.key} onClick={() => setActiveTab(tab.key)} style={{
+            <button key={tab.key} data-testid={`tab-${tab.key}`} onClick={() => setActiveTab(tab.key)} style={{
               padding: '14px 28px', border: 'none', cursor: 'pointer',
               fontWeight: 700, fontSize: '0.9rem', transition: 'all 0.2s',
               color: activeTab === tab.key ? '#1a4fa0' : '#94a3b8',
@@ -378,12 +381,12 @@ export default function ForumPage() {
               marginBottom: -2,
             }}>
               {tab.label}
-              <span style={{
+              {tab.count !== null && <span style={{
                 background: activeTab === tab.key ? '#1a4fa0' : '#e2e8f0',
                 color: activeTab === tab.key ? 'white' : '#64748b',
                 padding: '2px 10px', borderRadius: 12, fontSize: '0.72rem',
                 marginLeft: 8, fontWeight: 700,
-              }}>{tab.count}</span>
+              }} data-testid="tab-count">{tab.count}</span>}
             </button>
           ))}
         </div>
