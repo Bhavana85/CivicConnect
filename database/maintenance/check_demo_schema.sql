@@ -15,7 +15,7 @@
 -- Result: one row per problem, or a single 'ok' row when nothing is missing.
 --
 -- What "needs" means here:
---   * tables and columns: everything in database/schema.sql and migrations 001-014 for the
+--   * tables and columns: everything in database/schema.sql and migrations 001-015 for the
 --     tables the backend reads or writes (migration 003, the deferred plain-column one, is
 --     not needed: the backend reads PostGIS directly);
 --   * privileges: the statements the backend actually runs on each table (SELECT / INSERT /
@@ -70,6 +70,11 @@ expected_columns(tbl, col) AS (VALUES
   ('budget_items','description'),('budget_items','last_updated'),
   ('feedback','id'),('feedback','report_id'),('feedback','user_id'),('feedback','rating'),('feedback','comment'),
   ('feedback','resolved_confirmation'),('feedback','created_at'),('feedback','updated_at'),
+  ('budget_item_changes','id'),('budget_item_changes','budget_item_id'),('budget_item_changes','changed_by'), -- 015
+  ('budget_item_changes','action'),('budget_item_changes','old_values'),('budget_item_changes','new_values'),
+  ('budget_item_changes','changed_at'),
+  ('user_status_changes','id'),('user_status_changes','user_id'),('user_status_changes','changed_by'),         -- 015
+  ('user_status_changes','action'),('user_status_changes','changed_at'),
   ('residency_verifications','id'),('residency_verifications','user_id'),('residency_verifications','method'),
   ('residency_verifications','otp_hash'),('residency_verifications','otp_expires_at'),
   ('residency_verifications','document_url'),('residency_verifications','status'),
@@ -89,8 +94,10 @@ expected_privileges(tbl, priv, why) AS (VALUES
   ('forum_posts','SELECT','forum'),('forum_posts','INSERT','post or reply'),('forum_posts','UPDATE','upvote counter'),
   ('forum_post_upvotes','SELECT','one vote per user (RETURNING)'),('forum_post_upvotes','INSERT','record a vote'),
   ('alerts','SELECT','alert list'),('alerts','INSERT','publish alert'),('alerts','UPDATE','expire alert'),
-  ('budget_items','SELECT','budget page'),
-  ('feedback','SELECT','analytics'),
+  ('budget_items','SELECT','budget page'),('budget_items','INSERT','add a budget item'),('budget_items','UPDATE','edit a budget item'),
+  ('budget_item_changes','SELECT','who last changed an item'),('budget_item_changes','INSERT','record a budget change'),
+  ('user_status_changes','INSERT','record a deactivation or reactivation'),
+  ('feedback','SELECT','analytics, officer list'),('feedback','INSERT','send feedback'),
   ('residency_verifications','SELECT','OTP checks'),('residency_verifications','INSERT','request OTP'),('residency_verifications','UPDATE','verify OTP')
 ),
 tables_needed AS (

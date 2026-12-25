@@ -220,6 +220,8 @@ Sign-up never signs anyone in. The new account must be confirmed with the emaile
 
 **Ward or sector at sign-up.** A new citizen chooses "Ward" or "Sector" and enters its number; the server requires both (a whole number from 1 to 999, a technical limit set only in `backend/src/config/limits.js`, not an official range). It is stored in `users.ward_number` and `users.area_type`, shown to nobody else, and restricts nothing. Existing accounts keep working without it; citizens can add or change it on the profile page. An existing database needs migration `014_user_area_type.sql` **before** this version of the API is started, or nobody can sign in; `database/maintenance/apply_014_demo.ps1` applies it one reviewed step at a time.
 
+**Change records (migration 015).** `015_change_records.sql` adds two history tables: who added or edited a budget item, and who deactivated or reactivated an account. An existing database needs it, with the backend role's new privileges, **before** this version of the API is started; `database/maintenance/apply_015_demo.ps1` does both in one transaction and refuses to run without a verified 015 backup made in the last hour.
+
 **Existing demo database.** `database/maintenance/check_demo_schema.sql` is a read-only check that lists any table, column, extension or privilege the backend needs but the database lacks (`psql -U civicconnect_demo_app -d civicconnect_demo -f database/maintenance/check_demo_schema.sql`). `database/maintenance/apply_012_demo.ps1` applies 012 one reviewed step at a time (backup, check the backup, apply, grants, mark demo citizens verified, check, rollback); read its header first. It prompts for the postgres password and never stores it.
 
 ### 4. Install Dependencies & Start Backend
