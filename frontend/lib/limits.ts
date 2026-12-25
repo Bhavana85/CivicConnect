@@ -11,6 +11,7 @@ export const TEXT_LIMITS = {
   forum_reply: 1000,
   remark: 500,
   resolution: 2000,
+  feedback: 1000,
 } as const;
 
 export type TextLimitKey = keyof typeof TEXT_LIMITS;

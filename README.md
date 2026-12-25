@@ -343,6 +343,13 @@ CivicConnect/
 | `POST` | `/api/budget` | Add budget item (government) |
 | `PATCH` | `/api/budget/:id` | Update budget item |
 
+### Feedback (`/api/feedback`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/feedback` | List and filter citizen feedback (needs `feedback.review`) |
+| `GET` | `/api/feedback/mine/:reportId` | A citizen's own feedback on their complaint |
+| `POST` | `/api/feedback/:reportId` | One rating and comment (up to 1000 characters) on your own resolved complaint; 10 an hour |
+
 ### Community Forum (`/api/forum`)
 | Method | Endpoint | Description |
 |--------|----------|-------------|

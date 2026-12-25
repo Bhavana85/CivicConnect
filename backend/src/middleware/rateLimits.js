@@ -33,4 +33,5 @@ module.exports = {
   commentLimiter: perUserLimiter('comments'),
   forumLimiter: perUserLimiter('forum'),
   supportLimiter: perUserLimiter('support'),
+  feedbackLimiter: perUserLimiter('feedback'),
 };

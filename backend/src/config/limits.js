@@ -21,6 +21,7 @@ const TEXT_LIMITS = {
   forum_reply: 1000,
   remark: 500,
   resolution: 2000,
+  feedback: 1000,
 };
 
 const MINUTES = 60 * 1000;
@@ -31,6 +32,7 @@ const RATE_LIMITS = {
   comments: { windowMs: 15 * MINUTES, max: 30, what: 'comments' },
   forum: { windowMs: 15 * MINUTES, max: 20, what: 'forum posts' },
   support: { windowMs: 15 * MINUTES, max: 60, what: 'support or upvote actions' },
+  feedback: { windowMs: 60 * MINUTES, max: 10, what: 'feedback' },
 };
 
 // The integration suite sends far more than a person does. Its limits are raised only under

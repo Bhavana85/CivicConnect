@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
 import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus, PROVISIONAL_DEPARTMENT_NOTE } from '@/lib/api';
 import { safeImageSrc } from '@/lib/imageValidation';
+import FeedbackForm from '@/components/FeedbackForm';
 import {
   ClipboardList,
   Clock,
@@ -1370,6 +1371,7 @@ export default function ComplaintsPage() {
                           )}
                         </div>
                       </div>
+                      {normStatus === 'RESOLVED' && <FeedbackForm reportId={c.id} />}
                     </div>
                   )}
                 </div>

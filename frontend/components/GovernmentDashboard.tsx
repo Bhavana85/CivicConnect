@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import Navbar from '@/components/Navbar';
+import FeedbackReview from '@/components/FeedbackReview';
 import AdminAnalyticsCharts from '@/components/AdminAnalyticsCharts';
 import {
   getUsers,
@@ -1799,6 +1800,8 @@ export default function GovernmentDashboard() {
               <AdminAnalyticsCharts data={analyticsData} loading={analyticsLoading} error={analyticsError} />
 
             </div>
+
+            {currentSession?.permissions.includes('feedback.review') && <FeedbackReview />}
 
             {/* SECTION 3: Registered Users (Preserved from original code) */}
             <div className="civic-card" style={{ padding: 24, overflowX: 'auto' }}>

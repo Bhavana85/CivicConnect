@@ -889,12 +889,10 @@ export interface AnalyticsData {
 export interface Feedback {
   id: number | string;
   report_id: number | string;
-  user_id: number | string;
   rating: number;
   comment: string | null;
   resolved_confirmation: boolean;
   created_at: string;
-  updated_at: string;
 }
 
 export interface SubmitFeedbackInput {
@@ -903,8 +901,11 @@ export interface SubmitFeedbackInput {
   resolved_confirmation: boolean;
 }
 
-// Seed feedback store (empty for demo — feedback is user-generated)
-const SEED_FEEDBACK: Feedback[] = [];
+export interface FeedbackListItem extends Feedback {
+  report_title: string;
+  category: string;
+  citizen_name: string;
+}
 
 // ── Notification Types ──────────────────────────────────────────────────────────
 
@@ -977,44 +978,18 @@ export async function getAnalyticsDashboardData(filters?: AnalyticsFilters): Pro
 
 // ── Feedback API ────────────────────────────────────────────────────────────────
 
-export async function getFeedback(reportId: string | number) {
-  initStore();
-  const feedback = getStore<Feedback>('feedback', SEED_FEEDBACK);
-  const result = feedback.filter(f => String(f.report_id) === String(reportId));
-  // Return the first one (user can only submit one feedback per report in this prototype)
-  return { data: { feedback: result[0] || null } };
+export async function getMyFeedback(reportId: string | number) {
+  return { data: await apiRequest<{ feedback: Feedback | null }>(`/api/feedback/mine/${enc(reportId)}`) };
 }
 
 export async function submitFeedback(reportId: string | number, input: SubmitFeedbackInput) {
-  initStore();
-  const tokenData = getLocalSession();
-  if (!tokenData) throw { response: { data: { error: 'Please login first.' }, status: 401 } };
+  return { data: await apiRequest<{ feedback: Feedback }>(`/api/feedback/${enc(reportId)}`, { method: 'POST', body: input }) };
+}
 
-  const feedbackStore = getStore<Feedback>('feedback', SEED_FEEDBACK);
-  const existing = feedbackStore.find(f => String(f.report_id) === String(reportId) && f.user_id === tokenData.id);
-
-  if (existing) {
-    existing.rating = input.rating;
-    existing.comment = input.comment || null;
-    existing.resolved_confirmation = input.resolved_confirmation;
-    existing.updated_at = new Date().toISOString();
-    setStore('feedback', feedbackStore);
-    return { data: { feedback: existing } };
-  }
-
-  const feedback: Feedback = {
-    id: getNextId(),
-    report_id: reportId,
-    user_id: tokenData.id,
-    rating: input.rating,
-    comment: input.comment || null,
-    resolved_confirmation: input.resolved_confirmation,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-  feedbackStore.push(feedback);
-  setStore('feedback', feedbackStore);
-  return { data: { feedback } };
+export async function getFeedbackList(filters: { rating: string; resolved: string; category: string; page: number; limit: number }) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== '') query.set(key, String(value));
+  return { data: await apiRequest<{ feedback: FeedbackListItem[]; total: number }>(`/api/feedback?${query}`) };
 }
 
 // Default export for backward compatibility
