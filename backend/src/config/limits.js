@@ -22,6 +22,8 @@ const TEXT_LIMITS = {
   remark: 500,
   resolution: 2000,
   feedback: 1000,
+  alert_title: 150,
+  alert_body: 1000,
 };
 
 const MINUTES = 60 * 1000;

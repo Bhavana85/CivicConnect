@@ -355,6 +355,16 @@ const en = {
     discuss_signin: 'Sign in to join the discussion on a complaint.',
   },
   alerts: {
+    manage: {
+      title: 'Publish alerts', type: 'Type', severity: 'Severity',
+      title_en: 'Title (English)', title_kn: 'Title (Kannada)', body_en: 'Message (English)', body_kn: 'Message (Kannada)',
+      wards: 'Ward numbers, separated by commas (empty: everyone)', expires: 'Expires (optional)',
+      publish: 'Publish alert', published: 'Alert published.', publish_failed: 'The alert could not be published.',
+      need_both: 'Enter the title and message in both English and Kannada.', too_long: 'A title or message is too long.',
+      bad_wards: 'Ward numbers must be whole numbers from 1 to 999.', bad_expiry: 'The expiry must be in the future.',
+      current: 'Active alerts', delete: 'Delete', deleted: 'Alert deleted.', delete_failed: 'The alert could not be deleted.',
+      confirm_delete: 'Delete the alert "{{title}}"? Citizens will no longer see it.',
+    },
     title: 'Active Alerts', subtitle: 'Stay informed about your area', noAlerts: 'No active alerts for your area',
     severity: { info: 'Info', warning: 'Warning', critical: 'Critical' },
     type: { road_closure: 'Road Closure', weather: 'Weather', event: 'Event', emergency: 'Emergency' },
@@ -903,6 +913,16 @@ const kn: typeof en = {
     discuss_signin: 'ದೂರಿನ ಚರ್ಚೆಯಲ್ಲಿ ಸೇರಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
   },
   alerts: {
+    manage: {
+      title: 'ಎಚ್ಚರಿಕೆ ಪ್ರಕಟಿಸಿ', type: 'ಪ್ರಕಾರ', severity: 'ತೀವ್ರತೆ',
+      title_en: 'ಶೀರ್ಷಿಕೆ (ಇಂಗ್ಲಿಷ್)', title_kn: 'ಶೀರ್ಷಿಕೆ (ಕನ್ನಡ)', body_en: 'ಸಂದೇಶ (ಇಂಗ್ಲಿಷ್)', body_kn: 'ಸಂದೇಶ (ಕನ್ನಡ)',
+      wards: 'ವಾರ್ಡ್ ಸಂಖ್ಯೆಗಳು, ಅಲ್ಪವಿರಾಮದಿಂದ ಬೇರ್ಪಡಿಸಿ (ಖಾಲಿ: ಎಲ್ಲರಿಗೂ)', expires: 'ಅವಧಿ ಮುಕ್ತಾಯ (ಐಚ್ಛಿಕ)',
+      publish: 'ಎಚ್ಚರಿಕೆ ಪ್ರಕಟಿಸಿ', published: 'ಎಚ್ಚರಿಕೆ ಪ್ರಕಟವಾಗಿದೆ.', publish_failed: 'ಎಚ್ಚರಿಕೆಯನ್ನು ಪ್ರಕಟಿಸಲಾಗಲಿಲ್ಲ.',
+      need_both: 'ಶೀರ್ಷಿಕೆ ಮತ್ತು ಸಂದೇಶವನ್ನು ಇಂಗ್ಲಿಷ್ ಹಾಗೂ ಕನ್ನಡ ಎರಡರಲ್ಲೂ ನಮೂದಿಸಿ.', too_long: 'ಶೀರ್ಷಿಕೆ ಅಥವಾ ಸಂದೇಶ ತುಂಬಾ ಉದ್ದವಾಗಿದೆ.',
+      bad_wards: 'ವಾರ್ಡ್ ಸಂಖ್ಯೆಗಳು 1 ರಿಂದ 999 ರವರೆಗಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಗಳಾಗಿರಬೇಕು.', bad_expiry: 'ಮುಕ್ತಾಯ ಸಮಯ ಭವಿಷ್ಯದಲ್ಲಿರಬೇಕು.',
+      current: 'ಸಕ್ರಿಯ ಎಚ್ಚರಿಕೆಗಳು', delete: 'ಅಳಿಸಿ', deleted: 'ಎಚ್ಚರಿಕೆ ಅಳಿಸಲಾಗಿದೆ.', delete_failed: 'ಎಚ್ಚರಿಕೆಯನ್ನು ಅಳಿಸಲಾಗಲಿಲ್ಲ.',
+      confirm_delete: '"{{title}}" ಎಚ್ಚರಿಕೆಯನ್ನು ಅಳಿಸಬೇಕೇ? ನಾಗರಿಕರಿಗೆ ಇದು ಇನ್ನು ಕಾಣಿಸುವುದಿಲ್ಲ.',
+    },
     title: 'ಸಕ್ರಿಯ ಎಚ್ಚರಿಕೆಗಳು', subtitle: 'ನಿಮ್ಮ ಪ್ರದೇಶದ ಬಗ್ಗೆ ಮಾಹಿತಿ ಪಡೆಯಿರಿ', noAlerts: 'ನಿಮ್ಮ ಪ್ರದೇಶದಲ್ಲಿ ಯಾವುದೇ ಸಕ್ರಿಯ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ',
     severity: { info: 'ಮಾಹಿತಿ', warning: 'ಎಚ್ಚರಿಕೆ', critical: 'ತುರ್ತು' },
     type: { road_closure: 'ರಸ್ತೆ ಮುಚ್ಚಿದೆ', weather: 'ಹವಾಮಾನ', event: 'ಕಾರ್ಯಕ್ರಮ', emergency: 'ತುರ್ತು ಪರಿಸ್ಥಿತಿ' },

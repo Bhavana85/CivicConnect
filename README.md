@@ -362,7 +362,8 @@ CivicConnect/
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/alerts` | Get active alerts |
-| `POST` | `/api/alerts` | Create an alert (admin) |
+| `POST` | `/api/alerts` | Publish an alert in English and Kannada (needs `alerts.manage`) |
+| `DELETE` | `/api/alerts/:id` | Delete an alert; the row is kept, marked inactive (needs `alerts.manage`) |
 
 ### Health Check
 | Method | Endpoint | Description |

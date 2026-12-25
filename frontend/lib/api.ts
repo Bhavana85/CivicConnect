@@ -237,8 +237,6 @@ const SEED_STATUS_HISTORY: ReportStatusHistory[] = [];
 
 const SEED_FORUM: ForumPost[] = [];
 
-const SEED_ALERTS: Alert[] = [];
-
 const SEED_BUDGET: BudgetItem[] = [];
 
 // ── Initialize Store ────────────────────────────────────────────────────────
@@ -248,13 +246,15 @@ function initStore() {
   if (typeof window === 'undefined') return;
   // Older versions kept accounts and plain-text passwords here.
   localStorage.removeItem('cc_store_users');
+  // Alerts and feedback now live on the server.
+  localStorage.removeItem('cc_store_alerts');
+  localStorage.removeItem('cc_store_feedback');
   const currentVersion = localStorage.getItem('cc_store_version');
   if (currentVersion !== STORE_VERSION) {
     // Clear old data and re-seed
     setStore('reports', SEED_REPORTS);
     setStore('status_history', SEED_STATUS_HISTORY);
     setStore('forum_posts', SEED_FORUM);
-    setStore('alerts', SEED_ALERTS);
     setStore('budget', SEED_BUDGET);
     setStore('comments', []);
     localStorage.setItem('cc_next_id', '100');
@@ -662,6 +662,16 @@ export async function upvoteForumPost(id: string | number) {
 export async function getAlerts(ward?: number) {
   const query = ward ? `?ward=${encodeURIComponent(String(ward))}` : '';
   return { data: await apiRequest<{ alerts: Alert[] }>(`/api/alerts${query}`) };
+}
+
+export type AlertInput = Pick<Alert, 'alert_type' | 'severity' | 'title_en' | 'title_kn' | 'body_en' | 'body_kn' | 'ward_numbers' | 'expires_at'>;
+
+export async function createAlert(input: AlertInput) {
+  return { data: await apiRequest<{ alert: Alert }>('/api/alerts', { method: 'POST', body: input }) };
+}
+
+export async function deleteAlert(id: string | number) {
+  return { data: await apiRequest<{ message: string }>(`/api/alerts/${enc(id)}`, { method: 'DELETE' }) };
 }
 
 // ── Residency OTP ───────────────────────────────────────────────────────────
