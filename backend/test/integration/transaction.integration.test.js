@@ -18,8 +18,9 @@ const databaseUrl = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL);
 
 // db.js loads backend/.env through dotenv. These tests never read that file.
 require.cache[require.resolve('dotenv')] = { loaded: true, exports: { config() {} } };
-process.env.NODE_ENV = 'development';
-process.env.DATABASE_URL = databaseUrl;
+// The server's own integration setting: config/database.js then reads TEST_DATABASE_URL and
+// refuses any database other than civicconnect_test.
+process.env.NODE_ENV = 'test-integration';
 const db = require('../../src/models/db');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

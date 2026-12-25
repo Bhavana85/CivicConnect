@@ -17,6 +17,8 @@ import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Video
 type Tab = 'complaints' | 'general';
 
 const PAGE_SIZE = 10;
+// Hidden: the call opens a public meeting room that anyone who knows its name can join.
+const SHOW_COMMUNITY_CALL = false;
 const PUBLIC_STATUSES = ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
 const ALL_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'REJECTED', ...PUBLIC_STATUSES];
 const CATEGORIES = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'other'];
@@ -30,7 +32,7 @@ const CATEGORIES = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'oth
  * ward or community to join.
  */
 export default function ForumPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>('complaints');
   const [mounted, setMounted] = useState(false);
   const [showProfileSetup, setShowProfileSetup] = useState(false);
@@ -236,13 +238,13 @@ export default function ForumPage() {
   const timeAgo = (dateStr: string) => {
     const diff = Date.now() - new Date(dateStr).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t('time.just_now');
+    if (mins < 60) return t('time.minutes', { n: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
+    if (hrs < 24) return t('time.hours', { n: hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    if (days < 7) return t('time.days', { n: days });
+    return new Date(dateStr).toLocaleDateString(i18n.language === 'kn' ? 'kn-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   };
 
   const tabs = [
@@ -273,7 +275,7 @@ export default function ForumPage() {
 
           {mounted && !isStaff && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {activeTab === 'general' && (
+              {SHOW_COMMUNITY_CALL && activeTab === 'general' && (
                 <button
                   className="btn-accent"
                   onClick={() => window.open('/video-call?room=cc-townhall', '_blank')}
@@ -284,7 +286,7 @@ export default function ForumPage() {
               )}
               {signedIn && activeTab === 'general' && (
                 <button className="btn-secondary" onClick={() => setShowNewPost(!showNewPost)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Edit3 size={16} /> New Discussion
+                  <Edit3 size={16} /> {t('discussion.new')}
                 </button>
               )}
               <button id="new-post-btn" className="btn-primary" onClick={() => window.location.href = '/report'} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -302,19 +304,19 @@ export default function ForumPage() {
             borderLeft: '4px solid #2563eb',
           }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Edit3 size={18} /> Start a New Discussion
+              <Edit3 size={18} /> {t('discussion.form_heading')}
             </h3>
             <form onSubmit={handleCreatePost} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
                 <label style={{
                   display: 'block', fontSize: '0.78rem', fontWeight: 600,
                   color: '#475569', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em',
-                }}>Title</label>
+                }}>{t('discussion.title_label')}</label>
                 <input
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="What's on your mind?"
+                  placeholder={t('discussion.title_placeholder')}
                   required
                   style={{
                     width: '100%', padding: '12px 16px', borderRadius: 10,
@@ -330,11 +332,11 @@ export default function ForumPage() {
                 <label style={{
                   display: 'block', fontSize: '0.78rem', fontWeight: 600,
                   color: '#475569', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em',
-                }}>Details</label>
+                }}>{t('discussion.body_label')}</label>
                 <textarea
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  placeholder="Share details about your topic..."
+                  placeholder={t('discussion.body_placeholder')}
                   required
                   rows={4}
                   style={{
@@ -353,12 +355,12 @@ export default function ForumPage() {
                   padding: '10px 20px', borderRadius: 10, border: '1.5px solid #e2e8f0',
                   background: 'white', color: '#64748b', fontWeight: 600, fontSize: '0.85rem',
                   cursor: 'pointer', transition: 'all 0.2s',
-                }}>Cancel</button>
+                }}>{t('common.cancel')}</button>
                 <button type="submit" disabled={postSubmitting || isTooLong(newBody, 'forum_post') || isTooLong(newTitle, 'forum_title')} className="btn-primary" style={{
                   display: 'flex', alignItems: 'center', gap: 6,
                   opacity: postSubmitting ? 0.7 : 1,
                 }}>
-                  {postSubmitting ? <><Loader2 size={16} className="animate-spin" /> Posting...</> : <><Send size={16} /> Post Discussion</>}
+                  {postSubmitting ? <><Loader2 size={16} className="animate-spin" /> {t('discussion.posting')}</> : <><Send size={16} /> {t('discussion.post')}</>}
                 </button>
               </div>
             </form>
@@ -549,28 +551,17 @@ export default function ForumPage() {
                           color: 'white', fontWeight: 700, fontSize: '0.9rem',
                           flexShrink: 0,
                         }}>
-                          {(post.author_name || 'A')[0].toUpperCase()}
+                          {(post.author_name || t('discussion.anonymous'))[0].toUpperCase()}
                         </div>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#0f172a' }}>
-                            {post.author_name || 'Anonymous'}
+                            {post.author_name || t('discussion.anonymous')}
                           </div>
                           <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 1 }}>
                             {timeAgo(post.created_at)}
                           </div>
                         </div>
                       </div>
-                      {post.ward_number && (
-                        <span style={{
-                          display: 'flex', alignItems: 'center', gap: 4,
-                          padding: '5px 14px', borderRadius: 20,
-                          background: '#eff6ff', color: '#1e40af',
-                          fontSize: '0.72rem', fontWeight: 700,
-                          letterSpacing: '0.03em',
-                        }}>
-                          <Building2 size={12} /> Ward {post.ward_number}
-                        </span>
-                      )}
                     </div>
 
                     {/* Title */}
@@ -578,7 +569,7 @@ export default function ForumPage() {
                       fontSize: '1.1rem', fontWeight: 700, color: '#0f172a',
                       lineHeight: 1.45, marginBottom: 12,
                     }}>
-                      {post.title || 'Untitled Discussion'}
+                      {post.title || t('discussion.untitled')}
                     </h3>
 
                     {/* Body */}
@@ -602,7 +593,7 @@ export default function ForumPage() {
                           padding: '6px 0', display: 'block', marginTop: 4,
                         }}
                       >
-                        {isExpanded ? 'Show less ↑' : 'Read more ↓'}
+                        {isExpanded ? t('discussion.show_less') : t('discussion.read_more')}
                       </button>
                     )}
                   </div>
@@ -726,10 +717,10 @@ export default function ForumPage() {
                                     color: 'white', fontWeight: 700, fontSize: '0.65rem',
                                     flexShrink: 0,
                                   }}>
-                                    {(reply.author_name || 'C')[0].toUpperCase()}
+                                    {(reply.author_name || t('discussion.citizen'))[0].toUpperCase()}
                                   </div>
                                   <span style={{ fontWeight: 600, fontSize: '0.82rem', color: '#0f172a' }}>
-                                    {reply.author_name || 'Citizen'}
+                                    {reply.author_name || t('discussion.citizen')}
                                   </span>
                                 </div>
                                 <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
@@ -803,7 +794,7 @@ export default function ForumPage() {
               }}>
                 <img 
                   src="https://images.unsplash.com/photo-1577563908411-5077b6dc7624?auto=format&fit=crop&w=800&q=80" 
-                  alt="Community Meeting" 
+                  alt={t('discussion.image_alt')} 
                   style={{ width: '100%', height: 200, objectFit: 'cover' }} 
                 />
                 <div style={{ padding: '40px 20px' }}>

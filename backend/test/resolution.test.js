@@ -19,7 +19,7 @@ const { sessionCookie } = require('./helpers/session');
 
 const USERS = { admin: 1, citizen: 2, government: 3 };
 const DESCRIPTION = 'Drain cleared and cover replaced.';
-const PHOTO = 'https://example.test/after.jpg';
+const PHOTO = require('./fixtures/images').IMAGES.png;
 
 let server;
 let baseUrl;

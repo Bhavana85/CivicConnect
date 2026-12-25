@@ -35,7 +35,7 @@ const PATH_TO = {
 };
 const MAX_TEXT = 2000;
 const DESCRIPTION = 'Road surface patched and compacted by the ward team.';
-const PHOTO = 'https://example.test/after.jpg';
+const PHOTO = require('../fixtures/images').IMAGES.png;
 
 let h;
 let citizen;

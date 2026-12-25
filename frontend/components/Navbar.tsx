@@ -171,6 +171,7 @@ export default function Navbar() {
             </span>
           )}
           <LanguageSwitcher />
+          {verifiedRole !== '' && (
           <button
             id="logout-btn"
             onClick={handleLogout}
@@ -201,6 +202,7 @@ export default function Navbar() {
             <LogOut size={14} />
             {t('nav.logout')}
           </button>
+          )}
           {/* Mobile menu button */}
           <button
             id="mobile-menu-toggle"

@@ -32,14 +32,14 @@ export default function ProfileSetup({ onComplete }: { onComplete: () => void })
       );
     } else {
       setIsLocating(false);
-      toast.error('Geolocation is not supported by your browser');
+      toast.error(t('profileSetup.unsupported'));
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !location) {
-      toast.error('Please provide your name and location');
+      toast.error(t('profileSetup.missing'));
       return;
     }
 
@@ -55,7 +55,7 @@ export default function ProfileSetup({ onComplete }: { onComplete: () => void })
       toast.success(t('profileSetup.success', 'Profile setup complete!'));
       onComplete();
     } catch (error) {
-      toast.error('Failed to save profile');
+      toast.error(t('profileSetup.failed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -98,15 +98,15 @@ export default function ProfileSetup({ onComplete }: { onComplete: () => void })
               <div className="flex items-center gap-3 p-4 bg-green-50 text-green-700 rounded-xl border border-green-200">
                 <CheckCircle size={20} className="text-green-600" />
                 <div className="flex-1">
-                  <p className="font-medium text-sm">Location set successfully</p>
-                  <p className="text-xs opacity-80">Lat: {location.lat.toFixed(4)}, Lng: {location.lng.toFixed(4)}</p>
+                  <p className="font-medium text-sm">{t('profileSetup.locationSet')}</p>
+                  <p className="text-xs opacity-80">{t('profileSetup.coordinates', { lat: location.lat.toFixed(4), lng: location.lng.toFixed(4) })}</p>
                 </div>
                 <button 
                   type="button" 
                   onClick={fetchLocation}
                   className="text-xs font-semibold text-green-700 hover:text-green-800 underline"
                 >
-                  Update
+                  {t('profileSetup.update')}
                 </button>
               </div>
             ) : (

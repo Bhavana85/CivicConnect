@@ -14,8 +14,8 @@ type Screen = 'login' | 'signup';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const ROLES = {
-  citizen:    { label: 'Citizen',    icon: <User     size={16} />, accent: '#2563eb', idLabel: 'Email Address', idType: 'email', idPlaceholder: 'you@example.com' },
-  government: { label: 'Government', icon: <Building size={16} />, accent: '#0891b2', idLabel: 'Email Address', idType: 'email', idPlaceholder: 'officer@example.com' },
+  citizen:    { icon: <User     size={16} />, accent: '#2563eb', idPlaceholder: 'you@example.com' },
+  government: { icon: <Building size={16} />, accent: '#0891b2', idPlaceholder: 'officer@example.com' },
 } as const;
 
 export default function LoginPage() {
@@ -44,7 +44,7 @@ export default function LoginPage() {
     e.preventDefault();
     const trimmedIdentifier = identifier.trim();
     if (!EMAIL_PATTERN.test(trimmedIdentifier)) {
-      toast.error('Please enter a valid email address.');
+      toast.error(t('signin.errors.email'));
       return;
     }
 
@@ -52,29 +52,31 @@ export default function LoginPage() {
     try {
       const res = await login({ identifier: trimmedIdentifier, password, roleType: role });
       document.documentElement.setAttribute('data-theme', res.data.user.role);
-      toast.success(`Welcome, ${res.data.user.full_name || 'User'}!`);
+      toast.success(t('signin.welcome', { name: res.data.user.full_name || t('signin.roles.' + role) }));
       router.replace('/');
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Invalid credentials.');
+      const status = err.response?.status;
+      toast.error(t(status === 401 ? 'signin.errors.credentials' : status === 403 ? 'signin.errors.deactivated'
+        : status === 429 ? 'signin.errors.login_limited' : 'signin.errors.login_failed'));
     } finally { setLoading(false); }
   };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!EMAIL_PATTERN.test(identifier.trim())) {
-      toast.error('Please enter a valid email address.');
+      toast.error(t('signin.errors.email'));
       return;
     }
 
     const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
     if (!passwordPattern.test(password)) {
-      toast.error('Password must be 8-72 characters with letters, numbers, and special characters.');
+      toast.error(t('signin.errors.password'));
       return;
     }
 
     const normalizedPhone = phone.replace(/\D/g, '');
     if (!/^\d{10}$/.test(normalizedPhone)) {
-      toast.error('Phone number must be exactly 10 digits.');
+      toast.error(t('signin.errors.phone'));
       return;
     }
 
@@ -96,13 +98,15 @@ export default function LoginPage() {
         preferred_lang: localStorage.getItem('civicconnect_lang') === 'kn' ? 'kn' : 'en',
       });
       // Registering does not sign anyone in. The emailed code and the password finish the account.
-      toast.success(res.data.message);
+      toast.success(t('signin.check_email'));
       router.replace(`/verify-email?email=${encodeURIComponent(identifier.trim())}`);
     } catch (err: any) {
       const data = err.response?.data;
-      toast.error(data?.code === 'AREA_TYPE_REQUIRED' || data?.code === 'AREA_NUMBER_INVALID'
-        ? t(`area.errors.${data.code}`, { min: data.min, max: data.max })
-        : data?.error || 'Registration failed.');
+      const area = data?.code === 'AREA_TYPE_REQUIRED' || data?.code === 'AREA_NUMBER_INVALID';
+      toast.error(area ? t(`area.errors.${data.code}`, { min: data.min, max: data.max })
+        : err.response?.status === 429 ? t('signin.errors.signup_limited')
+        : data?.code ? t(`verifyEmail.errors.${data.code}`, { defaultValue: t('signin.errors.signup_failed') })
+        : t('signin.errors.signup_failed'));
     } finally { setLoading(false); }
   };
 
@@ -162,7 +166,7 @@ export default function LoginPage() {
                 transition: 'all 0.2s',
               }}>
                 {s === 'login' ? <LogIn size={15} /> : <UserPlus size={15} />}
-                {s === 'login' ? 'Sign In' : 'Create Account'}
+                {s === 'login' ? t('signin.sign_in') : t('signin.create_account')}
               </button>
             ))}
           </div>
@@ -173,7 +177,7 @@ export default function LoginPage() {
             fontWeight: 700, fontSize: '0.85rem', color: cfg.accent,
           }}>
             <LogIn size={15} />
-            Sign In as {cfg.label}
+            {t('signin.sign_in_as', { role: t(`signin.roles.${role}`) })}
           </div>
         )}
 
@@ -193,21 +197,21 @@ export default function LoginPage() {
                     transition: 'all 0.2s', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                   }}>
                     {ROLES[r].icon}
-                    {ROLES[r].label}
+                    {t(`signin.roles.${r}`)}
                   </button>
                 ))}
               </div>
 
               <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div>
-                  <label style={lbl}>{cfg.idLabel}</label>
-                  <input required type={cfg.idType} value={identifier}
+                  <label style={lbl}>{t('signin.email')}</label>
+                  <input required type="email" value={identifier}
                     onChange={e => setIdentifier(e.target.value)}
                     placeholder={cfg.idPlaceholder}
                     style={input()} onFocus={focus(cfg.accent)} onBlur={blur} />
                 </div>
                 <div style={{ position: 'relative' }}>
-                  <label style={lbl}>Password</label>
+                  <label style={lbl}>{t('signin.password')}</label>
                   <input required type={showPass ? 'text' : 'password'} value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••"
@@ -223,7 +227,7 @@ export default function LoginPage() {
                 )}
                 <button type="submit" disabled={loading} style={{ ...btn, background: cfg.accent, boxShadow: `0 4px 14px ${cfg.accent}40`, marginTop: 4 }}>
                   {loading ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
-                  {loading ? 'Signing in…' : `Sign in as ${cfg.label}`}
+                  {loading ? t('signin.signing_in') : t('signin.sign_in_as', { role: t(`signin.roles.${role}`) })}
                 </button>
               </form>
             </>
@@ -233,17 +237,17 @@ export default function LoginPage() {
           {screen === 'signup' && role === 'citizen' && (
             <form onSubmit={handleSignup} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={lbl}>Full Name</label>
+                <label style={lbl}>{t('signin.full_name')}</label>
                 <input required type="text" value={fullName} onChange={e => setFullName(e.target.value)}
-                  placeholder="e.g. Ramesh Kumar" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
+                  placeholder={t('signin.full_name_placeholder')} style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
               </div>
               <div>
-                <label style={lbl}>Email Address</label>
+                <label style={lbl}>{t('signin.email')}</label>
                 <input required type="email" value={identifier} onChange={e => setIdentifier(e.target.value)}
                   placeholder="you@example.com" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
               </div>
               <div>
-                <label style={lbl}>Phone Number</label>
+                <label style={lbl}>{t('signin.phone')}</label>
                 <input required type="tel" value={phone} maxLength={10} inputMode="numeric"
                   onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   placeholder="9876543210" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
@@ -265,10 +269,10 @@ export default function LoginPage() {
                 <p id="area-help" style={{ fontSize: '0.76rem', color: '#64748b', margin: '6px 0 0' }}>{t('area.help')}</p>
               </fieldset>
               <div style={{ position: 'relative' }}>
-                <label style={lbl}>Password</label>
+                <label style={lbl}>{t('signin.password')}</label>
                 <input required type={showPass ? 'text' : 'password'} value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="Min. 8 characters"
+                  placeholder={t('signin.password_placeholder')}
                   style={input({ paddingRight: 44 })} onFocus={focus('#2563eb')} onBlur={blur} />
                 <button type="button" onClick={() => setShowPass(!showPass)} style={eyeBtn}>
                   {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -276,7 +280,7 @@ export default function LoginPage() {
               </div>
               <button type="submit" disabled={loading} style={{ ...btn, background: '#2563eb', boxShadow: '0 4px 14px rgba(37,99,235,0.35)', marginTop: 6 }}>
                 {loading ? <Loader2 size={18} className="animate-spin" /> : <UserPlus size={18} />}
-                {loading ? 'Creating account…' : 'Create Account'}
+                {loading ? t('signin.creating') : t('signin.create_account')}
               </button>
             </form>
           )}
@@ -287,7 +291,7 @@ export default function LoginPage() {
       <button onClick={() => router.push('/')} style={{
         marginTop: 20, color: 'rgba(255,255,255,0.5)', background: 'none', border: 'none',
         cursor: 'pointer', fontSize: '0.82rem', textDecoration: 'underline',
-      }}>← Back to home</button>
+      }}>← {t('signin.back_home')}</button>
     </div>
   );
 }

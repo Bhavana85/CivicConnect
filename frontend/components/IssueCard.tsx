@@ -69,7 +69,7 @@ interface IssueCardProps {
 }
 
 export default function IssueCard({ issue }: IssueCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
@@ -212,12 +212,12 @@ export default function IssueCard({ issue }: IssueCardProps) {
   const timeAgo = (dateStr: string) => {
     const diff = Date.now() - new Date(dateStr).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 60) return t('time.minutes', { n: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
+    if (hrs < 24) return t('time.hours', { n: hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 30) return `${days}d ago`;
-    return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    if (days < 30) return t('time.days', { n: days });
+    return new Date(dateStr).toLocaleDateString(i18n.language === 'kn' ? 'kn-IN' : 'en-IN', { day: 'numeric', month: 'short' });
   };
 
   const chooseAfterPhoto = (file: File) => {
@@ -227,7 +227,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
   const handleResolve = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!afterPhotoUrl.trim()) {
-      toast.error('Please provide an image URL');
+      toast.error(t('resolve.need_photo'));
       return;
     }
     const photoError = imageValueError(afterPhotoUrl.trim());
@@ -247,9 +247,9 @@ export default function IssueCard({ issue }: IssueCardProps) {
       setLocalIssue({ ...localIssue, status: 'RESOLVED', after_photo_url: afterPhotoUrl });
       setResolveModal(false);
       setAfterPhotoUrl('');
-      toast.success('Issue marked as resolved!');
+      toast.success(t('resolve.done'));
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to resolve issue');
+      toast.error(err.response?.data?.error || t('resolve.failed'));
     } finally {
       setIsResolving(false);
     }
@@ -336,7 +336,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               fontSize: '0.8rem', color: '#64748b',
             }}>
               <MapPin size={14} style={{ color: '#94a3b8' }} />
-              {localIssue.location_approximate ? t('common.approximate_location') : (localIssue.address_text || 'Location not provided')}
+              {localIssue.location_approximate ? t('common.approximate_location') : (localIssue.address_text || t('resolve.no_location'))}
             </span>
             {localIssue.reporter_name && (
               <span style={{
@@ -376,12 +376,12 @@ export default function IssueCard({ issue }: IssueCardProps) {
                 setSliderPosition((x / rect.width) * 100);
               }}
             >
-              <img src={displayAfterPhoto} alt="After" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-              <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>AFTER</div>
+              <img src={displayAfterPhoto} alt={t('resolve.after')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+              <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(16,185,129,0.85)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.after')}</div>
 
               <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', width: `${sliderPosition}%` }}>
-                <img src={displayPhoto} alt="Before" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', maxWidth: 'none' }} />
-                <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(15,23,42,0.6)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>BEFORE</div>
+                <img src={displayPhoto} alt={t('resolve.before')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', maxWidth: 'none' }} />
+                <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(15,23,42,0.6)', color: 'white', padding: '3px 10px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 700, backdropFilter: 'blur(4px)' }}>{t('resolve.before')}</div>
               </div>
 
               <div style={{
@@ -400,7 +400,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
               </div>
             </div>
           ) : (
-            <img src={displayPhoto} alt="Issue" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={displayPhoto} alt={t('resolve.photo_alt')} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           )}
         </div>
       )}
@@ -596,10 +596,10 @@ export default function IssueCard({ issue }: IssueCardProps) {
                     marginBottom: 6,
                   }}>
                     <span style={{ fontWeight: 600, fontSize: '0.82rem', color: '#0f172a' }}>
-                      <User size={12} style={{marginRight: 4}} /> {c.author_name || 'Citizen'}
+                      <User size={12} style={{marginRight: 4}} /> {c.author_name || t('discussion.citizen')}
                     </span>
                     <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                      {new Date(c.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      {new Date(c.created_at).toLocaleDateString(i18n.language === 'kn' ? 'kn-IN' : 'en-IN', { day: 'numeric', month: 'short' })}
                     </span>
                   </div>
                   <p style={{ fontSize: '0.85rem', color: '#374151', lineHeight: 1.6 }}>{c.body}</p>
@@ -670,16 +670,16 @@ export default function IssueCard({ issue }: IssueCardProps) {
             maxHeight: '90vh', overflowY: 'auto',
           }}>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 8, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CheckCircle size={20} color="#10b981" /> Resolve Issue
+              <CheckCircle size={20} color="#10b981" /> {t('resolve.heading')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: '#64748b', marginBottom: 20 }}>
-              Upload a photograph showing the resolved issue as proof of completion.
+              {t('resolve.intro')}
             </p>
             <form onSubmit={handleResolve}>
               {/* File Upload Area */}
               <div style={{ marginBottom: 16 }}>
                 <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 8 }}>
-                  Upload Resolution Photo
+                  {t('resolve.upload_label')}
                 </label>
                 <div
                   onClick={() => {
@@ -712,7 +712,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                     <div style={{ position: 'relative' }}>
                       <img
                         src={safeImageSrc(afterPhotoUrl) ?? undefined}
-                        alt="Resolution preview"
+                        alt={t('resolve.preview_alt')}
                         style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8 }}
                       />
                       <button
@@ -728,7 +728,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                         }}
                       >×</button>
                       <div style={{ marginTop: 8, fontSize: '0.78rem', color: '#10b981', fontWeight: 600 }}>
-                        ✓ Photo ready — click to change
+                        ✓ {t('resolve.ready')}
                       </div>
                     </div>
                   ) : (
@@ -737,38 +737,14 @@ export default function IssueCard({ issue }: IssueCardProps) {
                         <MapPin size={36} />
                       </div>
                       <div style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem', marginBottom: 4 }}>
-                        Click to upload or drag & drop
+                        {t('resolve.drop')}
                       </div>
                       <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>
-                        JPG, PNG, WEBP up to 5MB
+                        {t('resolve.formats')}
                       </div>
                     </>
                   )}
                 </div>
-              </div>
-
-              {/* OR divider */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#94a3b8' }}>OR PASTE URL</span>
-                <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-              </div>
-
-              {/* URL fallback */}
-              <div style={{ marginBottom: 20 }}>
-                <input
-                  type="url"
-                  placeholder="https://example.com/resolved-photo.jpg"
-                  value={afterPhotoUrl.startsWith('data:') ? '' : afterPhotoUrl}
-                  onChange={(e) => setAfterPhotoUrl(e.target.value)}
-                  style={{
-                    width: '100%', padding: '10px 14px', borderRadius: 8,
-                    border: '1.5px solid #e2e8f0', fontSize: '0.9rem', outline: 'none',
-                    background: '#f9fafb',
-                  }}
-                  onFocus={(e) => e.target.style.borderColor = '#10b981'}
-                  onBlur={(e) => e.target.style.borderColor = '#e2e8f0'}
-                />
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -781,7 +757,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                     cursor: 'pointer'
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -795,7 +771,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
                   }}
                 >
                   <CheckCircle size={16} />
-                  {isResolving ? 'Resolving...' : 'Confirm Resolution'}
+                  {isResolving ? t('resolve.resolving') : t('resolve.confirm')}
                 </button>
               </div>
             </form>

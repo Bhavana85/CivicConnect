@@ -262,7 +262,7 @@ test('/resolve cannot skip the workflow', async () => {
   const result = await h.api(`/api/reports/${report.id}/resolve`, {
     method: 'PATCH',
     cookie: officer.cookie,
-    body: { after_photo_url: 'https://example.test/after.jpg', resolution_description: 'Repaired' },
+    body: { after_photo_url: require('../fixtures/images').IMAGES.png, resolution_description: 'Repaired' },
   });
   assert.equal(result.status, 400);
   assert.match(result.json.error, /Invalid status transition/);

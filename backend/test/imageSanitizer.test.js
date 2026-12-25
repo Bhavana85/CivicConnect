@@ -418,8 +418,18 @@ test('validateImage: addresses are refused only when the caller asks for uploads
   assert.ok(validateImage(IMAGES.png, 'Photo', { allowUrl: false }).value);
 });
 
-test('staff resolution photos can still be an address, which cannot be cleaned and is not fetched', async () => {
+test('a web address is refused for a new resolution photo', async () => {
   const report = storedReport('IN_PROGRESS');
   const body = { resolution_description: 'Repaired by the ward team', after_photo_url: 'https://example.test/after.jpg' };
-  assert.equal((await api(`/api/reports/${report.id}/resolve`, { role: 'government', method: 'PATCH', body })).status, 200);
+  assert.equal((await api(`/api/reports/${report.id}/resolve`, { role: 'government', method: 'PATCH', body })).status, 400);
+  assert.equal((await api(`/api/reports/${report.id}/status`, { role: 'government', method: 'PATCH', body: { ...body, status: 'RESOLVED' } })).status, 400);
+  assert.equal(report.status, 'IN_PROGRESS');
+  assert.equal(report.after_photo_url, null);
+});
+
+test('a resolution photo address stored earlier stays as it is', async () => {
+  const stored = 'https://example.test/old-after.jpg';
+  const report = storedReport('RESOLVED', { after_photo_url: stored });
+  const { report: detail } = await (await api(`/api/reports/${report.id}`)).json();
+  assert.equal(detail.after_photo_url, stored);
 });

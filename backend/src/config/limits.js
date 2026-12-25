@@ -33,6 +33,15 @@ const RATE_LIMITS = {
   support: { windowMs: 15 * MINUTES, max: 60, what: 'support or upvote actions' },
 };
 
+// The integration suite sends far more than a person does. Its limits are raised only under
+// NODE_ENV=test-integration, where config/database.js accepts no database but civicconnect_test.
+// NODE_ENV=test (the unit tests, which check the limits) keeps the real ones.
+const INTEGRATION_RATE_MAX = 10000;
+
+function rateLimitMax(name, env = process.env) {
+  return env.NODE_ENV === 'test-integration' ? INTEGRATION_RATE_MAX : RATE_LIMITS[name].max;
+}
+
 // Request bodies are small JSON unless the route carries an image (a base64 data URL).
 const JSON_LIMIT_DEFAULT = '32kb';
 const JSON_LIMIT_IMAGE = '10mb';
@@ -90,6 +99,7 @@ const MAX_NEARBY_RADIUS_M = 50000;
 module.exports = {
   TEXT_LIMITS,
   RATE_LIMITS,
+  rateLimitMax,
   JSON_LIMIT_DEFAULT,
   JSON_LIMIT_IMAGE,
   MAX_PAGE_SIZE,

@@ -8,13 +8,13 @@
 'use strict';
 
 const rateLimit = require('express-rate-limit');
-const { RATE_LIMITS } = require('../config/limits');
+const { RATE_LIMITS, rateLimitMax } = require('../config/limits');
 
 function perUserLimiter(name) {
-  const { windowMs, max, what } = RATE_LIMITS[name];
+  const { windowMs, what } = RATE_LIMITS[name];
   return rateLimit({
     windowMs,
-    max,
+    max: rateLimitMax(name),
     standardHeaders: true,
     legacyHeaders: false,
     // Only actions that succeed count: a typo or a validation error stores nothing, so it

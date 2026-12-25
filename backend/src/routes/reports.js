@@ -969,7 +969,7 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
   if (note.error) return res.status(400).json({ error: note.error });
   const resolution = readResolution(targetStatus, resolution_description);
   if (resolution.error) return res.status(400).json({ error: resolution.error });
-  const afterPhoto = validateImage(after_photo_url, 'Resolution photo');
+  const afterPhoto = validateImage(after_photo_url, 'Resolution photo', { allowUrl: false });
   if (afterPhoto.error) return res.status(400).json({ error: afterPhoto.error });
   const auditRemark = historyRemark(note.text, resolution.text);
 
@@ -1049,7 +1049,7 @@ router.patch('/:id/status', authMiddleware, requirePermission('complaints.manage
 router.patch('/:id/resolve', authMiddleware, requirePermission('complaints.manage'), staffTextLimits, async (req, res) => {
   const { after_photo_url, remark, resolution_description } = req.body || {};
   if (!after_photo_url) return res.status(400).json({ error: 'after_photo_url is required.' });
-  const afterPhoto = validateImage(after_photo_url, 'Resolution photo');
+  const afterPhoto = validateImage(after_photo_url, 'Resolution photo', { allowUrl: false });
   if (afterPhoto.error) return res.status(400).json({ error: afterPhoto.error });
   const note = readRemark(remark);
   if (note.error) return res.status(400).json({ error: note.error });

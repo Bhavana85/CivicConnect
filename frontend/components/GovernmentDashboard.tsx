@@ -29,7 +29,7 @@ import {
   AnalyticsData,
   AnalyticsFilters,
 } from '@/lib/api';
-import { imageValueError, safeImageSrc } from '@/lib/imageValidation';
+import { IMAGE_INPUT_ACCEPT, readImageFile, safeImageSrc } from '@/lib/imageValidation';
 import { OSM_COPYRIGHT_URL, nominatimFetch } from '@/lib/geocoding';
 import toast from 'react-hot-toast';
 import {
@@ -254,7 +254,7 @@ export default function GovernmentDashboard() {
     setTargetNextStatus(transitions[0] || '');
     setWorkflowRemark('');
     setWorkflowAssignee(report.assigned_to || '');
-    setWorkflowAfterPhoto(report.after_photo_url || '');
+    setWorkflowAfterPhoto(''); // only a newly uploaded photo is sent; a stored one stays as it is
     setSelectedPriority((report.priority as ComplaintPriority) || 'MEDIUM');
     setPriorityRemark('');
     setSelectedDepartment(report.department || '');
@@ -316,11 +316,6 @@ export default function GovernmentDashboard() {
       toast.error(t('government.ui.messages.select_transition'));
       return;
     }
-    const photoError = workflowAfterPhoto.trim() ? imageValueError(workflowAfterPhoto.trim()) : null;
-    if (photoError) {
-      toast.error(photoError);
-      return;
-    }
     setIsUpdatingStatus(true);
     try {
       await updateReportStatus(
@@ -328,7 +323,7 @@ export default function GovernmentDashboard() {
         targetNextStatus,
         workflowRemark.trim() || undefined,
         workflowAssignee.trim() || undefined,
-        workflowAfterPhoto.trim() || undefined
+        (targetNextStatus === 'RESOLVED' && workflowAfterPhoto) || undefined
       );
       toast.success(t('government.ui.messages.status_updated', {
         id: selectedWorkflowReport.id,
@@ -1229,25 +1224,27 @@ export default function GovernmentDashboard() {
                               </div>
                             )}
 
-                            {/* Resolution Photo URL (if resolving) */}
+                            {/* Resolution photo upload (if resolving) */}
                             {targetNextStatus === 'RESOLVED' && (
                               <div style={{ marginBottom: 14 }}>
-                                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#047857', marginBottom: 4 }}>
-                                  {t('government.ui.resolution_proof_url')}
+                                <label htmlFor="workflow-after-photo" style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#047857', marginBottom: 4 }}>
+                                  {t('government.ui.resolution_photo_label')}
                                 </label>
                                 <input
-                                  type="text"
-                                  placeholder={t('government.ui.resolution_photo_placeholder')}
-                                  value={workflowAfterPhoto}
-                                  onChange={(e) => setWorkflowAfterPhoto(e.target.value)}
-                                  style={{
-                                    width: '100%',
-                                    padding: '8px 12px',
-                                    borderRadius: 8,
-                                    border: '1px solid #cbd5e1',
-                                    fontSize: '0.85rem',
+                                  id="workflow-after-photo"
+                                  type="file"
+                                  accept={IMAGE_INPUT_ACCEPT}
+                                  onChange={(e) => {
+                                    const input = e.target;
+                                    const file = input.files?.[0];
+                                    setWorkflowAfterPhoto('');
+                                    if (file) readImageFile(file).then(setWorkflowAfterPhoto).catch((err: Error) => { input.value = ''; toast.error(err.message); });
                                   }}
+                                  style={{ fontSize: '0.82rem' }}
                                 />
+                                {safeImageSrc(workflowAfterPhoto) && (
+                                  <img src={safeImageSrc(workflowAfterPhoto) ?? undefined} alt="" style={{ display: 'block', marginTop: 8, maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} />
+                                )}
                               </div>
                             )}
 

@@ -63,7 +63,7 @@ Report civic issues, track government budgets, engage in community forums, and r
 - **Ward-specific Targeting** — Alerts targeted to specific wards for relevance.
 
 ### 🏠 Citizen Hub
-- **Profile Management** — Manage your civic profile and ward information.
+- **Account details** — Name, contact details and ward or sector are given at sign-up. There is no profile page yet, so they cannot be viewed together or changed in the app.
 - **Residency Verification** — Verify your residency via OTP or address documentation.
 - **One-stop Dashboard** — Access all government services from a single portal.
 
@@ -277,7 +277,7 @@ CivicConnect/
 │   │   ├── ReportIssue.tsx     # Issue reporting form with map
 │   │   ├── IssueCard.tsx       # Issue display card
 │   │   ├── BudgetDashboard.tsx # Budget charts & tables
-│   │   ├── ProfileSetup.tsx    # User profile management
+│   │   ├── ProfileSetup.tsx    # First-visit prompt (saves in the browser only)
 │   │   ├── LanguageSwitcher.tsx# EN/KN language toggle
 │   │   └── I18nProvider.tsx    # i18n context provider
 │   ├── lib/
