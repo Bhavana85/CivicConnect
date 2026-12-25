@@ -193,6 +193,8 @@ FRONTEND_URL=http://localhost:3000
 
 The server refuses to start if `JWT_SECRET` is missing or weak, or if `DEMO_DATABASE_URL` does not point at `civicconnect_demo` as `civicconnect_demo_app`. `DATABASE_URL` is used only by the `migrate` and `set-password` scripts, which accept only the `civicconnect_test` database.
 
+**Staff password reset.** From `backend/`, `npm run reset-staff-password -- officer@example.com` sets a new password for an officer or administrator on `civicconnect_demo`, using `DEMO_DATABASE_URL`. It asks you to type the database name, reads the password twice at a hidden prompt and ends that account's sessions. Citizen accounts are refused.
+
 #### Email verification (EmailJS)
 
 Citizens must confirm their email with a 6-digit code before they can report issues, comment, support or post in the forum. The backend sends the code through the EmailJS REST API (no extra package). Put these four values **only in `backend/.env`**; they are never sent to the browser and must not get a `NEXT_PUBLIC_` name:

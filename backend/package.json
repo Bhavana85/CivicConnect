@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/adminSupportAccess.test.js test/supportFlow.test.js test/analytics.test.js test/authValidation.test.js test/authSecurity.test.js test/proxyRateLimit.test.js test/securityConfig.test.js test/integrationGuard.test.js test/departments.test.js test/resolution.test.js test/imageValidation.test.js test/forumUpvote.test.js test/inputLimits.test.js test/emailVerification.test.js test/publicLocation.test.js test/imageSanitizer.test.js test/passwordReset.test.js test/forumComplaints.test.js test/signupArea.test.js test/rateLimitEnv.test.js test/profile.test.js test/feedback.test.js test/alerts.test.js test/budget.test.js test/users.test.js",
+    "test": "node --test test/adminSupportAccess.test.js test/supportFlow.test.js test/analytics.test.js test/authValidation.test.js test/authSecurity.test.js test/proxyRateLimit.test.js test/securityConfig.test.js test/integrationGuard.test.js test/departments.test.js test/resolution.test.js test/imageValidation.test.js test/forumUpvote.test.js test/inputLimits.test.js test/emailVerification.test.js test/publicLocation.test.js test/imageSanitizer.test.js test/passwordReset.test.js test/forumComplaints.test.js test/signupArea.test.js test/rateLimitEnv.test.js test/profile.test.js test/feedback.test.js test/alerts.test.js test/budget.test.js test/users.test.js test/resetStaffPassword.test.js",
     "test:integration": "node --test --test-concurrency=1 test/integration/complaints.integration.test.js test/integration/departments.integration.test.js test/integration/status.integration.test.js test/integration/transaction.integration.test.js test/integration/images.integration.test.js test/integration/profile.integration.test.js test/integration/feedback.integration.test.js test/integration/alerts.integration.test.js test/integration/budget.integration.test.js test/integration/users.integration.test.js",
     "migrate": "node scripts/migrate.js",
     "set-password": "node scripts/set-password.js",
+    "reset-staff-password": "node scripts/reset-staff-password.js",
     "dev": "node src/index.js",
     "start": "node src/index.js"
   },
