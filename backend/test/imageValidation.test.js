@@ -73,9 +73,9 @@ for (const [name, value] of Object.entries(IMAGES)) {
   });
 }
 
-test('the common image/jpg label is accepted for JPEG bytes', () => {
+test('the common image/jpg label is accepted for JPEG bytes, and stored as image/jpeg', () => {
   const value = IMAGES.jpeg.replace('image/jpeg', 'image/jpg');
-  assert.deepEqual(validateImage(value), { value });
+  assert.deepEqual(validateImage(value), { value: IMAGES.jpeg });
 });
 
 test('image types come from the bytes', () => {

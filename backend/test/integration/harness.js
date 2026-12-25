@@ -96,11 +96,18 @@ async function createHarness() {
     return api('/api/auth/login', { method: 'POST', body: { identifier, password, roleType } });
   }
 
+  // Sign-up no longer signs anyone in (the email must be confirmed first), so the account is
+  // created directly as a citizen whose email is already verified, then signs in normally.
   async function register(label) {
     const account = { full_name: `E2E IT ${label}`, email: email(label), phone: phone(), password: newPassword() };
-    const result = await api('/api/auth/register', { method: 'POST', body: account });
-    if (result.status !== 201) throw new Error(`register ${label} returned ${result.status}`);
-    return { ...account, id: result.json.user.id, cookie: sessionCookie(result) };
+    const { rows } = await sql.query(
+      `INSERT INTO users (full_name, email, phone, password_hash, role, email_verified_at)
+       VALUES ($1, $2, $3, $4, 'citizen', NOW()) RETURNING id`,
+      [account.full_name, account.email, account.phone, await bcrypt.hash(account.password, 10)],
+    );
+    const result = await login(account.email, account.password, 'citizen');
+    if (result.status !== 200) throw new Error(`login ${label} returned ${result.status}`);
+    return { ...account, id: rows[0].id, cookie: sessionCookie(result) };
   }
 
   async function seedGovernmentUser(label, role) {

@@ -2,8 +2,10 @@
  * CivicConnect — complaint image validation
  *
  * A complaint image is either an uploaded JPEG, PNG or WebP stored as a base64
- * data URL, or an HTTPS address. Uploads are checked against their actual bytes,
- * never just the declared type.
+ * data URL, or (where a caller allows it) an HTTPS address. Uploads are checked against
+ * their actual bytes, never just the declared type, and are then rebuilt without hidden
+ * metadata (GPS position, camera, thumbnails, trailing data) by imageSanitizer.js; a file that
+ * is not well formed is refused.
  *
  * Addresses are never fetched here, so the server cannot be used to reach other
  * systems. That also means the content behind an address cannot be verified: the
@@ -11,6 +13,8 @@
  */
 
 'use strict';
+
+const { sanitizeDataUrl } = require('./imageSanitizer');
 
 // Matches the limit the report form has always used. Base64 adds about a third,
 // so the largest image still fits the 10 MB request limit in app.js.
@@ -76,6 +80,8 @@ function checkDataUrl(value, label) {
   return null;
 }
 
+const UPLOAD_ONLY = (label) => `${label} must be an uploaded JPEG, PNG or WebP image.`;
+
 // Local and internal addresses are refused because staff browsers would request them.
 function isPublicHostname(hostname) {
   if (hostname === 'localhost' || !hostname.includes('.')) return false;
@@ -110,11 +116,21 @@ function checkUrl(value, label) {
  * Checks an optional image value. Returns { value } with null when there is no
  * image, or { error } with a message that is safe to show.
  */
-function validateImage(value, label = 'Photo') {
+function validateImage(value, label = 'Photo', { allowUrl = true } = {}) {
   if (value === undefined || value === null) return { value: null };
-  if (typeof value !== 'string' || !value) return { error: `${label} must be an uploaded image or an HTTPS image address.` };
-  const error = value.startsWith('data:') ? checkDataUrl(value, label) : checkUrl(value, label);
-  return error ? { error } : { value };
+  if (typeof value !== 'string' || !value) {
+    return { error: allowUrl ? `${label} must be an uploaded image or an HTTPS image address.` : UPLOAD_ONLY(label) };
+  }
+  if (!value.startsWith('data:')) {
+    if (!allowUrl) return { error: UPLOAD_ONLY(label) };
+    const urlError = checkUrl(value, label);
+    return urlError ? { error: urlError } : { value };
+  }
+  const error = checkDataUrl(value, label);
+  if (error) return { error };
+  // Rebuild the image without hidden metadata and without anything after the picture ends.
+  const cleaned = sanitizeDataUrl(value);
+  return cleaned ? { value: cleaned } : { error: `${label} is not valid image data.` };
 }
 
 module.exports = { MAX_IMAGE_BYTES, detectImageType, validateImage };

@@ -99,11 +99,14 @@ for (const [name, value] of Object.entries(IMAGES)) {
   });
 }
 
+// A web address cannot be cleaned of hidden data, so complaint photos must be uploads.
 for (const value of VALID_ADDRESSES) {
-  test(`a complaint with an HTTPS address stores it: ${value.slice(0, 50)}`, async () => {
-    const result = await submit(citizen, { title: uniqueTitle(), photo_url: value });
-    assert.equal(result.status, 201);
-    assert.equal((await stored(result.json.report.id)).photo_url, value);
+  test(`a complaint with an HTTPS address is refused: ${value.slice(0, 50)}`, async () => {
+    const title = uniqueTitle();
+    const result = await submit(citizen, { title, photo_url: value });
+    assert.equal(result.status, 400);
+    const { rows } = await h.sql.query('SELECT count(*)::int AS n FROM reports WHERE title = $1', [title]);
+    assert.equal(rows[0].n, 0);
   });
 }
 
@@ -114,12 +117,11 @@ test('a complaint with no image still works', async () => {
   assert.equal((await stored(result.json.report.id)).photo_url, null);
 });
 
-test('an image of exactly 5 MB is stored in full', async () => {
+test('an image of exactly 5 MB is accepted, and stored without the data after the picture ends', async () => {
   const value = sized(MAX_BYTES);
   const result = await submit(citizen, { title: uniqueTitle(), photo_url: value });
   assert.equal(result.status, 201);
-  const { rows } = await h.sql.query('SELECT length(photo_url) AS n FROM reports WHERE id = $1', [result.json.report.id]);
-  assert.equal(rows[0].n, value.length);
+  assert.equal((await stored(result.json.report.id)).photo_url, IMAGES.jpeg);
 });
 
 // ── Creation with invalid images ─────────────────────────────────────────────
@@ -193,10 +195,10 @@ test('lists leave out uploaded resolution photos', async () => {
   assert.equal(item.has_after_photo, true);
 });
 
-test('lists keep HTTPS addresses', async () => {
-  const report = await complaintAt([], { photo_url: VALID_ADDRESSES[0] });
+test('lists keep HTTPS addresses already stored (new complaints can no longer carry one)', async () => {
+  const id = await insertExisting(VALID_ADDRESSES[0]);
   const result = await h.api('/api/reports?limit=100', { cookie: officer.cookie });
-  assert.equal(result.json.reports.find((r) => r.id === report.id).photo_url, VALID_ADDRESSES[0]);
+  assert.equal(result.json.reports.find((r) => r.id === id).photo_url, VALID_ADDRESSES[0]);
 });
 
 test('complaint details return the full image to those allowed to see it', async () => {

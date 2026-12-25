@@ -10,6 +10,7 @@ const {
   isValidDepartment,
 } = require('../config/departments');
 const { validateImage } = require('../services/imageValidation');
+const { cleanStoredImage } = require('../services/imageSanitizer');
 const { TEXT_LIMITS, MAX_NEARBY_RADIUS_M } = require('../config/limits');
 const { complaintLimiter, commentLimiter, supportLimiter } = require('../middleware/rateLimits');
 const { idParam, textError, firstError, wholeNumber, pagination, staffTextLimits } = require('../middleware/validation');
@@ -91,6 +92,17 @@ function withoutInlineImages(report) {
     after_photo_url: inline(report.after_photo_url),
     has_photo: Boolean(report.photo_url),
     has_after_photo: Boolean(report.after_photo_url),
+  };
+}
+
+// Photos stored before metadata stripping existed may still carry GPS data. Whatever the
+// detail route returns is cleaned on the way out; a stored upload that is not a well-formed
+// image is withheld. (Stored rows themselves are not changed here.)
+function withCleanPhotos(report) {
+  return {
+    ...report,
+    photo_url: cleanStoredImage(report.photo_url),
+    after_photo_url: cleanStoredImage(report.after_photo_url),
   };
 }
 
@@ -495,7 +507,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
         .filter(h => h.report_id == req.params.id)
         .sort((a, b) => new Date(a.changed_at) - new Date(b.changed_at))
         .map(h => toVisibleHistory(h, report, req.user));
-      return res.json({ report: { ...withApproximateLocation(toVisibleReport(report, req.user), req.user), status_history: history } });
+      return res.json({ report: { ...withCleanPhotos(withApproximateLocation(toVisibleReport(report, req.user), req.user)), status_history: history } });
     }
     const result = await db.query(
       `SELECT r.*, ST_Y(r.location::geometry) AS lat, ST_X(r.location::geometry) AS lng, u.full_name AS reporter_name
@@ -512,7 +524,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     );
 
     const report = {
-      ...withApproximateLocation(toVisibleReport(result.rows[0], req.user), req.user),
+      ...withCleanPhotos(withApproximateLocation(toVisibleReport(result.rows[0], req.user), req.user)),
       status: normalizeStatus(result.rows[0].status),
       status_history: historyResult.rows.map(h => toVisibleHistory(h, result.rows[0], req.user)),
     };
@@ -588,7 +600,9 @@ router.post('/', authMiddleware, requireEmailVerified, complaintLimiter, async (
       ? null : 'ward_number must be a whole number.',
   );
   if (fieldError) return res.status(400).json({ error: fieldError });
-  const photo = validateImage(photo_url, 'Photo');
+  // Complaint photos must be uploads: a web address cannot be cleaned of hidden data, and the
+  // viewer's browser would fetch it from a third party.
+  const photo = validateImage(photo_url, 'Photo', { allowUrl: false });
   if (photo.error) return res.status(400).json({ error: photo.error });
 
   // Citizens cannot arbitrarily set priority; compute rule-based baseline

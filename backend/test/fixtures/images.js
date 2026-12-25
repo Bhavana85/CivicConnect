@@ -1,16 +1,23 @@
 /**
  * CivicConnect — small images for tests
  *
- * The PNG and WebP are real 1×1 images. The JPEG is built from a valid header,
- * and sized() pads one out to an exact number of bytes.
+ * The PNG and WebP are real 1×1 images. The JPEG is a structurally complete 1×1 file,
+ * and sized() pads one out to an exact number of bytes with data after the end marker.
  */
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const WEBP = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
+// A complete (if tiny) JPEG structure: JFIF header, quantisation table, 1x1 frame, Huffman table,
+// one scan and the end marker. The image rebuilder checks this structure.
 const JPEG = Buffer.concat([
   Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
   Buffer.from('JFIF\0'),
-  Buffer.from([0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]),
+  Buffer.from([0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]),
+  Buffer.from([0xff, 0xdb, 0x00, 0x43, 0x00]), Buffer.alloc(64, 1),
+  Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00]),
+  Buffer.from([0xff, 0xc4, 0x00, 0x14, 0x00, 0x01]), Buffer.alloc(15), Buffer.from([0x00]),
+  Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x7f, 0x00]),
+  Buffer.from([0xff, 0xd9]),
 ]);
 
 const dataUrl = (bytes, type) => `data:${type};base64,${bytes.toString('base64')}`;

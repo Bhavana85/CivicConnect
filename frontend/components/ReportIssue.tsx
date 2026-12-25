@@ -695,22 +695,9 @@ export default function ReportIssue() {
               )}
             </div>
 
-            {/* OR divider */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#94a3b8' }}>OR PASTE URL</span>
-              <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+            <div style={{ color: '#94a3b8', fontSize: '0.75rem', marginTop: 8 }}>
+              {t('report.photoPrivacy')}
             </div>
-
-            {/* URL fallback */}
-            <input
-              type="url"
-              placeholder="https://example.com/before-photo.jpg"
-              value={(photoBase64 && photoBase64.startsWith('data:')) ? '' : (photoBase64 || '')}
-              onChange={(e) => setPhotoBase64(e.target.value)}
-              className="form-input"
-              style={{ background: '#f8fafc' }}
-            />
           </div>
 
           {/* Location indicator */}
