@@ -14,6 +14,7 @@ const alertsRouter  = require('./routes/alerts');
 const analyticsRouter = require('./routes/analytics');
 const notificationsRouter = require('./routes/notifications');
 const feedbackRouter = require('./routes/feedback');
+const usersRouter = require('./routes/users');
 
 const { JSON_LIMIT_DEFAULT, JSON_LIMIT_IMAGE, usesImageBody } = require('./config/limits');
 
@@ -58,6 +59,7 @@ app.use('/api/alerts',  alertsRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/feedback', feedbackRouter);
+app.use('/api/users', usersRouter);
 
 // ── 404 Handler ───────────────────────────────────────────────────────────────
 app.use((req, res) => {

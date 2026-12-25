@@ -324,8 +324,8 @@ CivicConnect/
 | `POST` | `/api/auth/email/verify` | Confirm the emailed 6-digit code |
 | `POST` | `/api/auth/password/forgot` | Forgot password: emails a reset code (same answer for every address) |
 | `POST` | `/api/auth/password/reset` | Set a new password with the emailed code; signs out every old session |
-| `GET` | `/api/auth/users` | List all users (admin) |
-| `DELETE` | `/api/auth/users/:id` | Remove a user (admin) |
+| `GET` | `/api/users` | List and search accounts (needs `users.manage`) |
+| `POST` | `/api/users/:id/deactivate`, `/reactivate` | Block or restore sign-in; recorded. Not your own or an administrator's account |
 
 ### Issue Reports (`/api/reports`)
 | Method | Endpoint | Description |

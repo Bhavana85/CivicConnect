@@ -6,11 +6,10 @@ import Navbar from '@/components/Navbar';
 import FeedbackReview from '@/components/FeedbackReview';
 import AlertManager from '@/components/AlertManager';
 import BudgetManager from '@/components/BudgetManager';
+import UserManager from '@/components/UserManager';
 import AdminAnalyticsCharts from '@/components/AdminAnalyticsCharts';
 import {
-  getUsers,
   getCurrentUser,
-  deleteUser,
   getReports,
   getReportById,
   verifyReport,
@@ -85,12 +84,11 @@ const SENIOR_PERMISSION_LABELS = [
 
 export default function GovernmentDashboard() {
   const { t, i18n } = useTranslation();
-  const [users, setUsers] = useState<any[]>([]);
   const [allReports, setAllReports] = useState<Report[]>([]);
   const [unverifiedReports, setUnverifiedReports] = useState<any[]>([]);
   const [approvalThreshold, setApprovalThreshold] = useState(5);
   const [loading, setLoading] = useState(true);
-  const [currentSession, setCurrentSession] = useState<{ role: string; permissions: string[] } | null>(null);
+  const [currentSession, setCurrentSession] = useState<{ id: number | string; role: string; permissions: string[] } | null>(null);
   const [sessionPermissionsUnavailable, setSessionPermissionsUnavailable] = useState(false);
 
   // Analytics state
@@ -142,18 +140,14 @@ export default function GovernmentDashboard() {
           setSessionPermissionsUnavailable(true);
           return;
         }
-        setCurrentSession({ role: user.role, permissions: user.permissions });
+        setCurrentSession({ id: user.id, role: user.role, permissions: user.permissions });
       })
       .catch(() => setSessionPermissionsUnavailable(true));
   }, []);
 
   const fetchData = async () => {
     try {
-      const [usersRes, reportsRes] = await Promise.all([
-        getUsers(),
-        getReports(),
-      ]);
-      setUsers(usersRes.data.users || []);
+      const reportsRes = await getReports();
 
       const reports: Report[] = reportsRes.data.reports || [];
       setAllReports(reports);
@@ -228,17 +222,6 @@ export default function GovernmentDashboard() {
       setEndDate('');
     }
     // Note: applyAnalyticsFilters will be called manually or via filter change
-  };
-
-  const handleRemoveUser = async (id: number) => {
-    if (!confirm(t('government.ui.messages.confirm_user_removal'))) return;
-    try {
-      await deleteUser(id);
-      toast.success(t('government.ui.messages.user_removed'));
-      fetchData();
-    } catch (err) {
-      toast.error(t('government.ui.messages.user_remove_failed'));
-    }
   };
 
   const handleVerifyReport = async (id: number, isValid: boolean) => {
@@ -1811,59 +1794,8 @@ export default function GovernmentDashboard() {
 
             {currentSession?.permissions.includes('feedback.review') && <FeedbackReview />}
 
-            {/* SECTION 3: Registered Users (Preserved from original code) */}
-            <div className="civic-card" style={{ padding: 24, overflowX: 'auto' }}>
-              <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Users size={20} color="#1a4fa0" /> {t('government.ui.registered_users')}
-              </h2>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>{t('government.ui.name')}</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>{t('government.ui.email')}</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>{t('government.ui.role')}</th>
-                    <th style={{ padding: '12px 16px', fontWeight: 600, color: '#475569' }}>{t('government.ui.action')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map(u => (
-                    <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '16px 16px', fontWeight: 500 }}>{u.full_name}</td>
-                      <td style={{ padding: '16px 16px', color: '#64748b' }}>{u.email}</td>
-                      <td style={{ padding: '16px 16px' }}>
-                        <span style={{
-                          background: u.role === 'admin' ? '#fef08a' : (u.role === 'government' ? '#bfdbfe' : '#dcfce3'),
-                          color: u.role === 'admin' ? '#854d0e' : (u.role === 'government' ? '#1e40af' : '#166534'),
-                          padding: '4px 10px', borderRadius: 12, fontSize: '0.75rem', fontWeight: 700,
-                          textTransform: 'uppercase'
-                        }}>
-                          {sanitizeRole(u.role)}
-                        </span>
-                      </td>
-                      <td style={{ padding: '16px 16px' }}>
-                        {u.role !== 'admin' && (
-                          <button onClick={() => handleRemoveUser(u.id)} style={{
-                            background: '#ef4444', color: 'white', border: 'none', padding: '6px 14px',
-                            borderRadius: 6, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold',
-                            transition: 'background 0.2s'
-                          }}
-                          onMouseEnter={e => e.currentTarget.style.background = '#dc2626'}
-                          onMouseLeave={e => e.currentTarget.style.background = '#ef4444'}
-                          >
-                            {t('government.ui.remove_user')}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {users.length === 0 && (
-                    <tr>
-                      <td colSpan={4} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>{t('government.ui.no_registered_users')}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            {/* SECTION 3: Registered Users */}
+            {currentSession?.permissions.includes('users.manage') && <UserManager currentUserId={currentSession.id} />}
           </>
         )}
       </main>

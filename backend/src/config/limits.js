@@ -26,6 +26,7 @@ const TEXT_LIMITS = {
   alert_body: 1000,
   budget_name: 100,
   budget_description: 500,
+  user_search: 100,
 };
 
 const MINUTES = 60 * 1000;

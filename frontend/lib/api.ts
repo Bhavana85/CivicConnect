@@ -424,17 +424,25 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   }
 }
 
-export async function getUsers() {
-  const user = await getCurrentUser();
-  if (!user || !['admin', 'government'].includes(user.role)) {
-    throw { response: { data: { error: 'Unauthorized.' }, status: 403 } };
-  }
-  // The backend does not currently expose a user directory endpoint.
-  return { data: { users: [] as any[] } };
+export interface ManagedUser {
+  id: number | string;
+  full_name: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  deactivated_at: string | null;
+  deactivated_by_name: string | null;
 }
 
-export async function deleteUser(id: number | string) {
-  throw { response: { data: { error: 'Account management is not available yet.' }, status: 501 } };
+export async function getUsers(filters: { search?: string; role?: string; status?: string; page?: number; limit?: number } = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  return { data: await apiRequest<{ users: ManagedUser[]; total: number }>(`/api/users?${query}`) };
+}
+
+export async function setUserActive(id: number | string, active: boolean) {
+  return { data: await apiRequest(`/api/users/${enc(id)}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST' }) };
 }
 
 // ── Reports API ─────────────────────────────────────────────────────────────
