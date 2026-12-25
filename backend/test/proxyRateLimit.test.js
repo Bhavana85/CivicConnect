@@ -62,6 +62,8 @@ test('faking X-Forwarded-For does not avoid the registration limit', async () =>
   const statuses = [];
   for (let i = 0; i < 11; i += 1) {
     const response = await send('/api/auth/register', {
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Spoofing Client',
       email: `spoof${i}@example.org`,
       phone: String(7000000000 + i),

@@ -15,7 +15,7 @@
 -- Result: one row per problem, or a single 'ok' row when nothing is missing.
 --
 -- What "needs" means here:
---   * tables and columns: everything in database/schema.sql and migrations 001-013 for the
+--   * tables and columns: everything in database/schema.sql and migrations 001-014 for the
 --     tables the backend reads or writes (migration 003, the deferred plain-column one, is
 --     not needed: the backend reads PostGIS directly);
 --   * privileges: the statements the backend actually runs on each table (SELECT / INSERT /
@@ -41,6 +41,7 @@ expected_columns(tbl, col) AS (VALUES
   ('users','created_at'),('users','updated_at'),('users','is_active'),('users','deactivated_at'),
   ('users','deactivated_by'),('users','token_version'),
   ('users','email_verified_at'),('users','signup_pending'),                                   -- 012
+  ('users','area_type'),                                                                     -- 014
   ('email_codes','id'),('email_codes','user_id'),('email_codes','purpose'),('email_codes','code_hash'),
   ('email_codes','expires_at'),('email_codes','attempts'),('email_codes','used_at'),('email_codes','created_at'), -- 012
   ('reports','id'),('reports','user_id'),('reports','category'),('reports','title'),('reports','description'),
@@ -129,6 +130,13 @@ problems(kind, object, detail) AS (
        SELECT 1 FROM pg_constraint
         WHERE conrelid = 'public.email_codes'::regclass AND contype = 'c'
           AND pg_get_constraintdef(oid) LIKE '%password_reset%')
+  UNION ALL
+  SELECT 'missing migration 014', 'public.users constraint users_area_type_check',
+         'area_type is not limited to ward or sector with a positive number'
+   WHERE to_regclass('public.users') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.users'::regclass AND conname = 'users_area_type_check')
   UNION ALL
   SELECT 'missing constraint', 'public.forum_post_upvotes primary key (post_id, user_id)',
          'one vote per user is not enforced without it'

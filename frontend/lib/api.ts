@@ -286,6 +286,8 @@ export interface SessionUser {
   email: string;
   phone: string;
   ward_number: number | null;
+  /** 'ward' or 'sector' for ward_number. Null on accounts made before the choice existed. */
+  area_type?: 'ward' | 'sector' | null;
   preferred_lang: string;
   is_verified: boolean;
   email_verified?: boolean;
@@ -351,7 +353,7 @@ export async function login(data: { identifier: string; password: string; roleTy
 }
 
 /** Creates a pending account. Nobody is signed in by this: the emailed code and the password finish it. */
-export async function register(data: { full_name: string; email: string; phone: string; password: string; preferred_lang?: string }) {
+export async function register(data: { full_name: string; email: string; phone: string; password: string; area_type: 'ward' | 'sector'; ward_number: number; preferred_lang?: string }) {
   const result = await apiRequest<{ message: string }>('/api/auth/register', { method: 'POST', body: data });
   return { data: result };
 }

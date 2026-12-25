@@ -42,7 +42,7 @@ async function newCitizenCookie() {
   const response = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { ...HEADERS, 'X-Forwarded-For': `203.0.113.${counter}` },
-    body: JSON.stringify({ full_name: 'Limits Tester', email, phone: String(7000000000 + counter), password }),
+    body: JSON.stringify({ full_name: 'Limits Tester', email, phone: String(7000000000 + counter), password, area_type: 'ward', ward_number: 5 }),
   });
   assert.equal(response.status, 202);
   // Email verification has its own tests; here the new account counts as verified.

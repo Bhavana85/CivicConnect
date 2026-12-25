@@ -10,16 +10,17 @@
 const db = require('./db');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const USER_COLUMNS = `id, full_name, email, phone, ward_number, preferred_lang,
+const USER_COLUMNS = `id, full_name, email, phone, ward_number, area_type, preferred_lang,
   is_verified, role, is_active, token_version, email_verified_at, signup_pending, created_at`;
 
+// Used only for the signed-in person's own record. ward_number and area_type are never shown to others.
 function toPublicUser(user) {
   const {
-    id, full_name, email, phone, ward_number, preferred_lang, is_verified, role, created_at,
+    id, full_name, email, phone, ward_number, area_type, preferred_lang, is_verified, role, created_at,
     email_verified_at,
   } = user;
   return {
-    id, full_name, email, phone, ward_number, preferred_lang, is_verified, role, created_at,
+    id, full_name, email, phone, ward_number, area_type: area_type || null, preferred_lang, is_verified, role, created_at,
     email_verified: Boolean(email_verified_at),
   };
 }
@@ -49,7 +50,7 @@ async function findByEmailWithHash(email) {
  * Creates a citizen account for the sign-up flow. It is marked signup_pending until the
  * email is verified, which is the only state in which a later sign-up may replace it.
  */
-async function createPendingCitizen({ full_name, email, phone, password_hash, ward_number, preferred_lang }) {
+async function createPendingCitizen({ full_name, email, phone, password_hash, ward_number, area_type, preferred_lang }) {
   if (db.isInMemory) {
     const store = db.store;
     if (store.users.some((u) => u.email.toLowerCase() === email || u.phone === phone)) {
@@ -58,7 +59,7 @@ async function createPendingCitizen({ full_name, email, phone, password_hash, wa
       throw duplicate;
     }
     const user = {
-      id: ++store.nextId, full_name, email, phone, password_hash, ward_number, preferred_lang,
+      id: ++store.nextId, full_name, email, phone, password_hash, ward_number, area_type, preferred_lang,
       is_verified: false, role: 'citizen', is_active: true, token_version: 0, email_verified_at: null,
       signup_pending: true,
       created_at: new Date().toISOString(),
@@ -68,10 +69,10 @@ async function createPendingCitizen({ full_name, email, phone, password_hash, wa
   }
   // The role is fixed here so a request body can never choose it.
   const result = await db.query(
-    `INSERT INTO users (full_name, email, phone, password_hash, ward_number, preferred_lang, role, signup_pending)
-     VALUES ($1, $2, $3, $4, $5, $6, 'citizen', TRUE)
+    `INSERT INTO users (full_name, email, phone, password_hash, ward_number, preferred_lang, area_type, role, signup_pending)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'citizen', TRUE)
      RETURNING ${USER_COLUMNS}`,
-    [full_name, email, phone, password_hash, ward_number, preferred_lang],
+    [full_name, email, phone, password_hash, ward_number, preferred_lang, area_type],
   );
   return result.rows[0];
 }
@@ -91,7 +92,7 @@ function isReplaceableSignup(user) {
  * statement itself, so an existing, verified, government or admin account can never match,
  * even if the caller checked a moment too early. Returns the updated row, or null.
  */
-async function replaceSignup(id, { full_name, phone, password_hash, ward_number, preferred_lang }) {
+async function replaceSignup(id, { full_name, phone, password_hash, ward_number, area_type, preferred_lang }) {
   if (db.isInMemory) {
     const user = db.store.users.find((u) => u.id === id);
     if (!isReplaceableSignup(user)) return null;
@@ -100,18 +101,18 @@ async function replaceSignup(id, { full_name, phone, password_hash, ward_number,
       duplicate.code = '23505';
       throw duplicate;
     }
-    Object.assign(user, { full_name, phone, password_hash, ward_number, preferred_lang });
+    Object.assign(user, { full_name, phone, password_hash, ward_number, area_type, preferred_lang });
     user.token_version += 1;
     return user;
   }
   const result = await db.query(
     `UPDATE users
      SET full_name = $2, phone = $3, password_hash = $4, ward_number = $5, preferred_lang = $6,
-         token_version = token_version + 1
+         area_type = $7, token_version = token_version + 1
      WHERE id = $1 AND role = 'citizen' AND signup_pending = TRUE
        AND email_verified_at IS NULL AND is_active = TRUE
      RETURNING ${USER_COLUMNS}`,
-    [id, full_name, phone, password_hash, ward_number, preferred_lang],
+    [id, full_name, phone, password_hash, ward_number, preferred_lang, area_type],
   );
   return result.rows[0] || null;
 }

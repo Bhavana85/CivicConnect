@@ -11,6 +11,7 @@ const { validatePassword } = require('../services/passwordPolicy');
 const { authMiddleware, optionalAuth, resolveSession } = require('../middleware/authMiddleware');
 const { SECTION_ROLES, permissionsFor } = require('../middleware/permissions');
 const { setSessionCookie, clearSessionCookie, readSessionCookie } = require('../services/session');
+const { AREA_TYPES, AREA_NUMBER } = require('../config/limits');
 
 const router = express.Router();
 
@@ -147,7 +148,7 @@ const SIGNUP_ANSWER = 'If this email address can be used, we have sent a message
   + 'Enter the 6-digit code from that message on the next page to finish creating your account.';
 
 router.post('/register', registerLimiter, async (req, res) => {
-  const { full_name, email, phone, password, ward_number, preferred_lang } = req.body ?? {};
+  const { full_name, email, phone, password, area_type, ward_number, preferred_lang } = req.body ?? {};
   if (!full_name || !email || !phone || !password) {
     return res.status(400).json({ error: 'full_name, email, phone, and password are required.' });
   }
@@ -168,13 +169,25 @@ router.post('/register', registerLimiter, async (req, res) => {
     return res.status(400).json({ error: passwordError });
   }
 
+  // Checked before the email is looked up, so the answer never depends on whether it has an account.
+  if (!AREA_TYPES.includes(area_type)) {
+    return res.status(400).json({ error: 'Choose Ward or Sector.', code: 'AREA_TYPE_REQUIRED' });
+  }
+  if (!Number.isInteger(ward_number) || ward_number < AREA_NUMBER.min || ward_number > AREA_NUMBER.max) {
+    return res.status(400).json({
+      error: `Enter your ward or sector number as a whole number from ${AREA_NUMBER.min} to ${AREA_NUMBER.max}.`,
+      code: 'AREA_NUMBER_INVALID', min: AREA_NUMBER.min, max: AREA_NUMBER.max,
+    });
+  }
+
   try {
     await signup.signUp({
       full_name: String(full_name).trim(),
       email: normalizeEmail(email),
       phone: normalizedPhone,
       password_hash: await bcrypt.hash(password, BCRYPT_COST),
-      ward_number: Number.isInteger(ward_number) ? ward_number : null,
+      area_type,
+      ward_number,
       preferred_lang: preferred_lang === 'kn' ? 'kn' : 'en',
     });
     res.status(202).json({ message: SIGNUP_ANSWER });

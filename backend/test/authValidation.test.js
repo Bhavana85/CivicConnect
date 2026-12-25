@@ -31,6 +31,8 @@ test('register rejects a phone number that is not exactly 10 digits', async () =
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Test User',
       email: 'invalidphone@example.org',
       phone: '987654321',
@@ -48,6 +50,8 @@ test('register rejects a malformed email', async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Bad Email User',
       email: 'not-an-email',
       phone: '9876543211',
@@ -65,6 +69,8 @@ test('register accepts email providers other than Gmail', async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Other Provider',
       email: 'someone@bagalkot.example.in',
       phone: '9876543213',
@@ -80,6 +86,8 @@ test('register rejects weak passwords', async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Weak Password User',
       email: 'weakpass@example.org',
       phone: '9876543212',
@@ -97,6 +105,8 @@ test('register accepts special characters in the password', async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       full_name: 'Valid User',
       email: 'specialpass@example.org',
       phone: '9876543210',
@@ -114,6 +124,8 @@ test('government login accepts email credentials instead of ward numbers', async
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      area_type: 'ward',
+      ward_number: 5,
       identifier: 'officer@example.test',
       password: passwords.government,
       roleType: 'government',

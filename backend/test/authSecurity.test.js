@@ -56,6 +56,8 @@ function newCitizen(overrides = {}) {
     email: `citizen${nextEmail}@example.org`,
     phone: String(8000000000 + nextEmail),
     password: `Tt1!${crypto.randomBytes(8).toString('hex')}`,
+    area_type: 'ward',
+    ward_number: 5,
     ...overrides,
   };
 }

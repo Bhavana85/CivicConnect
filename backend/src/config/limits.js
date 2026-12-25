@@ -77,6 +77,13 @@ function emailResetDailyCap(env = process.env) {
     : EMAIL_RESET.defaultDailyCap;
 }
 
+// A citizen's own ward or sector, asked at sign-up. The official range of Bagalkot wards and
+// sectors is not known here, so these are only technical limits, the same for both. To set the
+// official range later, change it here and nowhere else (the server is the only judge and tells
+// the sign-up form the limit in its error).
+const AREA_TYPES = ['ward', 'sector'];
+const AREA_NUMBER = { min: 1, max: 999 };
+
 const MAX_PAGE_SIZE = 100;
 const MAX_NEARBY_RADIUS_M = 50000;
 
@@ -89,6 +96,8 @@ module.exports = {
   MAX_NEARBY_RADIUS_M,
   EMAIL_CODE,
   emailDailyCap,
+  AREA_TYPES,
+  AREA_NUMBER,
   EMAIL_RESET,
   emailResetDailyCap,
   usesImageBody,

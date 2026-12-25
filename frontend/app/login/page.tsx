@@ -28,6 +28,8 @@ export default function LoginPage() {
   const [password,   setPassword]   = useState('');
   const [fullName,   setFullName]   = useState('');
   const [phone,      setPhone]      = useState('');
+  const [areaType,   setAreaType]   = useState<'' | 'ward' | 'sector'>('');
+  const [areaNumber, setAreaNumber] = useState('');
   const [showPass,   setShowPass]   = useState(false);
   const [loading,    setLoading]    = useState(false);
 
@@ -36,7 +38,7 @@ export default function LoginPage() {
     getCurrentUser().then(user => { if (user) router.replace('/'); }).catch(() => {});
   }, [router]);
 
-  const reset = () => { setIdentifier(''); setPassword(''); setFullName(''); setPhone(''); };
+  const reset = () => { setIdentifier(''); setPassword(''); setFullName(''); setPhone(''); setAreaType(''); setAreaNumber(''); };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,17 +78,31 @@ export default function LoginPage() {
       return;
     }
 
+    if (!areaType) {
+      toast.error(t('area.errors.AREA_TYPE_REQUIRED'));
+      return;
+    }
+    // Only the shape is checked here. The server holds the upper limit and names it if exceeded.
+    if (!/^\d+$/.test(areaNumber) || Number(areaNumber) < 1) {
+      toast.error(t('area.errors.AREA_NUMBER_REQUIRED'));
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await register({
         full_name: fullName, email: identifier.trim(), phone: normalizedPhone, password,
+        area_type: areaType, ward_number: Number(areaNumber),
         preferred_lang: localStorage.getItem('civicconnect_lang') === 'kn' ? 'kn' : 'en',
       });
       // Registering does not sign anyone in. The emailed code and the password finish the account.
       toast.success(res.data.message);
       router.replace(`/verify-email?email=${encodeURIComponent(identifier.trim())}`);
     } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Registration failed.');
+      const data = err.response?.data;
+      toast.error(data?.code === 'AREA_TYPE_REQUIRED' || data?.code === 'AREA_NUMBER_INVALID'
+        ? t(`area.errors.${data.code}`, { min: data.min, max: data.max })
+        : data?.error || 'Registration failed.');
     } finally { setLoading(false); }
   };
 
@@ -232,6 +248,22 @@ export default function LoginPage() {
                   onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   placeholder="9876543210" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
               </div>
+              <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
+                <legend style={lbl}>{t('area.label')}</legend>
+                <div style={{ display: 'flex', gap: 18, marginBottom: 8 }}>
+                  {(['ward', 'sector'] as const).map(kind => (
+                    <label key={kind} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', cursor: 'pointer' }}>
+                      <input type="radio" name="area_type" value={kind} required checked={areaType === kind} onChange={() => setAreaType(kind)} />
+                      {t(`area.${kind}`)}
+                    </label>
+                  ))}
+                </div>
+                <label htmlFor="area-number" style={lbl}>{t(areaType ? `area.${areaType}_number_label` : 'area.number_label')}</label>
+                <input id="area-number" required type="text" inputMode="numeric" value={areaNumber}
+                  onChange={e => setAreaNumber(e.target.value.replace(/\D/g, ''))}
+                  aria-describedby="area-help" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
+                <p id="area-help" style={{ fontSize: '0.76rem', color: '#64748b', margin: '6px 0 0' }}>{t('area.help')}</p>
+              </fieldset>
               <div style={{ position: 'relative' }}>
                 <label style={lbl}>Password</label>
                 <input required type={showPass ? 'text' : 'password'} value={password}

@@ -56,6 +56,8 @@ function account(overrides = {}) {
     email: `verify${counter}@example.org`,
     phone: String(6000000000 + counter),
     password: `Tt1!${crypto.randomBytes(8).toString('hex')}`,
+    area_type: 'ward',
+    ward_number: 5,
     ...overrides,
   };
 }

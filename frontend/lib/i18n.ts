@@ -456,6 +456,16 @@ const en = {
       INVALID_EMAIL: 'Please enter a valid email address.',
     },
   },
+  area: {
+    label: 'Ward or sector', ward: 'Ward', sector: 'Sector',
+    number_label: 'Ward or sector number', ward_number_label: 'Ward number', sector_number_label: 'Sector number',
+    help: 'Choose one and enter the number of the area you live in. Only you can see this. It does not change what you can see or do.',
+    errors: {
+      AREA_TYPE_REQUIRED: 'Choose Ward or Sector.',
+      AREA_NUMBER_REQUIRED: 'Enter your ward or sector number as a whole number, 1 or higher.',
+      AREA_NUMBER_INVALID: 'Enter your ward or sector number as a whole number from {{min}} to {{max}}.',
+    },
+  },
   limits: {
     counter: '{{used}} / {{max}}',
     too_long: 'Too long: please keep this to {{max}} characters or fewer.',
@@ -925,6 +935,16 @@ const kn: typeof en = {
       EMAIL_CODE_FORMAT: 'ಇಮೇಲ್‌ನಲ್ಲಿರುವ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.',
       PASSWORD_POLICY: 'ಪಾಸ್‌ವರ್ಡ್ 8 ರಿಂದ 72 ಅಕ್ಷರಗಳಾಗಿದ್ದು ಅಕ್ಷರಗಳು, ಸಂಖ್ಯೆಗಳು ಮತ್ತು ವಿಶೇಷ ಚಿಹ್ನೆಗಳನ್ನು ಹೊಂದಿರಬೇಕು.',
       INVALID_EMAIL: 'ದಯವಿಟ್ಟು ಮಾನ್ಯ ಇಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ.',
+    },
+  },
+  area: {
+    label: 'ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್', ward: 'ವಾರ್ಡ್', sector: 'ಸೆಕ್ಟರ್',
+    number_label: 'ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಸಂಖ್ಯೆ', ward_number_label: 'ವಾರ್ಡ್ ಸಂಖ್ಯೆ', sector_number_label: 'ಸೆಕ್ಟರ್ ಸಂಖ್ಯೆ',
+    help: 'ಒಂದನ್ನು ಆರಿಸಿ ಮತ್ತು ನೀವು ವಾಸಿಸುವ ಪ್ರದೇಶದ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ. ಇದನ್ನು ನೀವು ಮಾತ್ರ ನೋಡಬಹುದು. ಇದರಿಂದ ನೀವು ನೋಡುವ ಅಥವಾ ಮಾಡುವ ಕೆಲಸಗಳಲ್ಲಿ ಯಾವುದೇ ಬದಲಾವಣೆಯಾಗುವುದಿಲ್ಲ.',
+    errors: {
+      AREA_TYPE_REQUIRED: 'ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಆರಿಸಿ.',
+      AREA_NUMBER_REQUIRED: 'ನಿಮ್ಮ ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಸಂಖ್ಯೆಯನ್ನು 1 ಅಥವಾ ಹೆಚ್ಚಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯಾಗಿ ನಮೂದಿಸಿ.',
+      AREA_NUMBER_INVALID: 'ನಿಮ್ಮ ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಸಂಖ್ಯೆಯನ್ನು {{min}} ರಿಂದ {{max}} ರವರೆಗಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯಾಗಿ ನಮೂದಿಸಿ.',
     },
   },
   limits: {
