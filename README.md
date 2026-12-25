@@ -70,7 +70,7 @@ Report civic issues, track government budgets, engage in community forums, and r
 ### 🛡️ Admin Dashboard
 - **User Management** — View, manage, and remove users engaging in misinformation.
 - **Issue Verification** — Approve or reject reported issues with configurable approval thresholds.
-- **Video Call Integration** — Initiate video calls with citizens for issue verification.
+- **Video calls** — Switched off (`frontend/lib/features.ts`): the old calls used public meeting rooms that anyone could join.
 
 ### 🌐 Multilingual Support
 - Full **English** and **ಕನ್ನಡ (Kannada)** support with real-time language switching via `i18next`.
@@ -411,7 +411,7 @@ The language preference is persisted and auto-detected via `i18next-browser-lang
 | **Citizen** | Report issues, comment, upvote, view budgets, participate in forums |
 | **Government** | Manage budgets, update issue statuses, post alerts |
 | **Moderator** | Pin/delete forum posts, manage community discussions |
-| **Admin** | Full access — user management, issue verification, video calls, platform settings |
+| **Admin** | Full access — user management, issue verification, platform settings |
 
 ---
 

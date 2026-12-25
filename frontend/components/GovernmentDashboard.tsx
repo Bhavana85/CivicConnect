@@ -30,6 +30,7 @@ import {
   AnalyticsFilters,
 } from '@/lib/api';
 import { IMAGE_INPUT_ACCEPT, readImageFile, safeImageSrc } from '@/lib/imageValidation';
+import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { OSM_COPYRIGHT_URL, nominatimFetch } from '@/lib/geocoding';
 import toast from 'react-hot-toast';
 import {
@@ -1648,16 +1649,18 @@ export default function GovernmentDashboard() {
                           }}>
                             {t('government.ui.reject')}
                           </button>
-                          <button onClick={() => {
-                            toast.success(t('government.ui.messages.sms_sent'));
-                            window.open(`/video-call?room=cc-report-${r.id}-${Date.now()}`, '_blank');
-                          }} style={{
-                            background: '#8b5cf6', color: 'white', border: 'none', padding: '6px 14px',
-                            borderRadius: 6, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold',
-                            display: 'flex', alignItems: 'center', gap: 4
-                          }}>
-                            <Video size={14} /> {t('government.ui.call')}
-                          </button>
+                          {SHOW_VIDEO_CALL && (
+                            <button onClick={() => {
+                              toast.success(t('government.ui.messages.sms_sent'));
+                              window.open(`/video-call?room=cc-report-${r.id}-${Date.now()}`, '_blank');
+                            }} style={{
+                              background: '#8b5cf6', color: 'white', border: 'none', padding: '6px 14px',
+                              borderRadius: 6, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold',
+                              display: 'flex', alignItems: 'center', gap: 4
+                            }}>
+                              <Video size={14} /> {t('government.ui.call')}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

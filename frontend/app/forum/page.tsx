@@ -12,13 +12,12 @@ import ProfileSetup from '@/components/ProfileSetup';
 import { getReports, getForumPosts, createForumPost, upvoteForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import toast from 'react-hot-toast';
+import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { MapPin, MessageSquare, Building2, Edit3, Loader2, Send, ThumbsUp, Video } from 'lucide-react';
 
 type Tab = 'complaints' | 'general';
 
 const PAGE_SIZE = 10;
-// Hidden: the call opens a public meeting room that anyone who knows its name can join.
-const SHOW_COMMUNITY_CALL = false;
 const PUBLIC_STATUSES = ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'];
 const ALL_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'REJECTED', ...PUBLIC_STATUSES];
 const CATEGORIES = ['pothole', 'streetlight', 'water', 'sewage', 'garbage', 'other'];
@@ -275,7 +274,7 @@ export default function ForumPage() {
 
           {mounted && !isStaff && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {SHOW_COMMUNITY_CALL && activeTab === 'general' && (
+              {SHOW_VIDEO_CALL && activeTab === 'general' && (
                 <button
                   className="btn-accent"
                   onClick={() => window.open('/video-call?room=cc-townhall', '_blank')}

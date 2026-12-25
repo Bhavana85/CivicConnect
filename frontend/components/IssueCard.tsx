@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { MapPin, MessageCircle, ThumbsUp, CheckCircle, Clock, AlertTriangle, Send, ChevronDown, ChevronUp, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Check, X, Loader, User, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CharCounter from '@/components/CharCounter';
@@ -498,24 +499,26 @@ export default function IssueCard({ issue }: IssueCardProps) {
           {/* Right: Government Actions */}
           {(userRole === 'government' || userRole === 'admin') && (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                onClick={() => {
-                  toast.success(`SMS sent to Citizen with joining link!`);
-                  window.open(`/video-call?room=cc-report-${localIssue.id}-${Date.now()}`, '_blank');
-                }}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '8px 16px', borderRadius: 10,
-                  border: 'none', background: '#8b5cf6', color: 'white',
-                  cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600,
-                  transition: 'background 0.2s ease',
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#7c3aed'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = '#8b5cf6'; }}
-              >
-                <Video size={16} />
-                <span>{t('forum.call')}</span>
-              </button>
+              {SHOW_VIDEO_CALL && (
+                <button
+                  onClick={() => {
+                    toast.success(`SMS sent to Citizen with joining link!`);
+                    window.open(`/video-call?room=cc-report-${localIssue.id}-${Date.now()}`, '_blank');
+                  }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    padding: '8px 16px', borderRadius: 10,
+                    border: 'none', background: '#8b5cf6', color: 'white',
+                    cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600,
+                    transition: 'background 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#7c3aed'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = '#8b5cf6'; }}
+                >
+                  <Video size={16} />
+                  <span>{t('forum.call')}</span>
+                </button>
+              )}
 
               {localIssue.status !== 'resolved' && (
                 <button
