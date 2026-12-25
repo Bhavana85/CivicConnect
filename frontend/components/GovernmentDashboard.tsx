@@ -339,9 +339,13 @@ export default function GovernmentDashboard() {
         id: selectedWorkflowReport.id,
         priority: t(`government.ui.priority_names.${selectedPriority.toLowerCase()}`),
       }));
-      if (res.data?.report) {
-        setSelectedWorkflowReport(res.data.report);
-      }
+      // The server returns only the changed fields, so they are merged into the open complaint.
+      const entry = res.data?.history_entry;
+      setSelectedWorkflowReport({
+        ...selectedWorkflowReport,
+        priority: res.data.report.priority,
+        status_history: [...(selectedWorkflowReport.status_history || []), ...(entry ? [entry] : [])],
+      });
       setPriorityRemark('');
       await fetchData();
     } catch (err: any) {
