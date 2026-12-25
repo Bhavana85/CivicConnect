@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
 import { getCurrentUser, logout } from '../lib/api';
-import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList } from 'lucide-react';
+import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList, User } from 'lucide-react';
 
 const NAV_LINKS = [
   { key: 'nav.home',       href: '/',           icon: <Home size={16} />,          citizenOnly: false, hideForGov: false },
@@ -17,6 +17,7 @@ const NAV_LINKS = [
   { key: 'nav.hub',        href: '/hub',        icon: <Inbox size={16} />,          citizenOnly: false, hideForGov: false },
   { key: 'nav.forum',      href: '/forum',      icon: <MessageSquare size={16} />,  citizenOnly: false, hideForGov: true },
   { key: 'nav.alerts',     href: '/alerts',     icon: <Bell size={16} />,           citizenOnly: false, hideForGov: false },
+  { key: 'nav.profile',    href: '/profile',    icon: <User size={16} />,           citizenOnly: false, hideForGov: false, signedInOnly: true },
 ];
 
 export default function Navbar() {
@@ -110,6 +111,7 @@ export default function Navbar() {
               if (link.hideForGov && userRole === 'government') return false;
               if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
               if (link.citizenOnly && userRole !== 'citizen') return false;
+              if ('signedInOnly' in link && !verifiedRole) return false;
               return true;
             })
             .map((link) => {
@@ -239,6 +241,7 @@ export default function Navbar() {
               if (link.hideForGov && userRole === 'government') return false;
               if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
               if (link.citizenOnly && userRole !== 'citizen') return false;
+              if ('signedInOnly' in link && !verifiedRole) return false;
               return true;
             })
             .map((link) => {

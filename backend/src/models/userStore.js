@@ -153,6 +153,53 @@ async function resetCitizenPassword(id, passwordHash) {
   return result.rows[0] || null;
 }
 
+// ── Profile page ─────────────────────────────────────────────────────────────
+
+/** For checking the current password only: never return it to a client. */
+async function findPasswordHash(id) {
+  if (db.isInMemory) return db.store.users.find((u) => u.id === id)?.password_hash || null;
+  const result = await db.query('SELECT password_hash FROM users WHERE id = $1', [id]);
+  return result.rows[0]?.password_hash || null;
+}
+
+/**
+ * Sets a new password and ends every session (token_version). It only applies while the old hash
+ * is still the stored one, so two changes at once cannot both succeed. Returns the row, or null.
+ */
+async function changePassword(id, oldHash, newHash) {
+  if (db.isInMemory) {
+    const user = db.store.users.find((u) => u.id === id);
+    if (!user || user.password_hash !== oldHash || user.is_active === false) return null;
+    user.password_hash = newHash;
+    user.token_version += 1;
+    return user;
+  }
+  const result = await db.query(
+    `UPDATE users SET password_hash = $3, token_version = token_version + 1
+     WHERE id = $1 AND password_hash = $2 AND is_active = TRUE
+     RETURNING ${USER_COLUMNS}`,
+    [id, oldHash, newHash],
+  );
+  return result.rows[0] || null;
+}
+
+/** A citizen's own ward or sector. Government and admin rows can never match. */
+async function updateCitizenArea(id, area_type, ward_number) {
+  if (db.isInMemory) {
+    const user = db.store.users.find((u) => u.id === id);
+    if (!user || user.role !== 'citizen' || user.is_active === false) return null;
+    Object.assign(user, { area_type, ward_number });
+    return user;
+  }
+  const result = await db.query(
+    `UPDATE users SET area_type = $2, ward_number = $3
+     WHERE id = $1 AND role = 'citizen' AND is_active = TRUE
+     RETURNING ${USER_COLUMNS}`,
+    [id, area_type, ward_number],
+  );
+  return result.rows[0] || null;
+}
+
 // ── Residency OTP ────────────────────────────────────────────────────────────
 
 async function saveOtp(userId, otpHash, expiresAt) {
@@ -239,6 +286,9 @@ module.exports = {
   replaceSignup,
   bumpTokenVersion,
   resetCitizenPassword,
+  findPasswordHash,
+  changePassword,
+  updateCitizenArea,
   saveOtp,
   clearOtp,
   claimOtpAttempt,

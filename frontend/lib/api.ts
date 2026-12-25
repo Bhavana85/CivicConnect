@@ -358,6 +358,18 @@ export async function register(data: { full_name: string; email: string; phone: 
   return { data: result };
 }
 
+// ── Profile page ────────────────────────────────────────────────────────────
+export async function updateArea(area_type: 'ward' | 'sector', ward_number: number) {
+  const result = await apiRequest<{ user: SessionUser }>('/api/auth/profile/area', { method: 'PATCH', body: { area_type, ward_number } });
+  return { data: result };
+}
+
+/** Other devices are signed out; the server renews this one's session. */
+export async function changePassword(current_password: string, new_password: string) {
+  const result = await apiRequest<{ message: string }>('/api/auth/password/change', { method: 'POST', body: { current_password, new_password } });
+  return { data: result };
+}
+
 // ── Email verification ──────────────────────────────────────────────────────
 // The server emails the code to the address on the account. It is never sent to the browser.
 // Signed in: nothing extra is sent. Signed out: the email and password of the account are

@@ -175,4 +175,18 @@ async function resetPassword({ email, code, password }) {
   track(sendChangedNotice(updated).catch((err) => logFailure('Password changed email failed', err)));
 }
 
-module.exports = { assertCanAccept, requestReset, resetPassword, idle, canReset };
+/**
+ * After a signed-in password change: cancels unused emailed codes and, for a verified address,
+ * sends the "password changed" email in the background. Never throws: the password has changed.
+ */
+async function afterPasswordChange(user) {
+  try {
+    await codes.retireAllForUser(user.id);
+  } catch (err) {
+    logFailure('Old codes not cancelled', err);
+  }
+  if (!user.email_verified_at) return;
+  track(sendChangedNotice(user).catch((err) => logFailure('Password changed email failed', err)));
+}
+
+module.exports = { afterPasswordChange, assertCanAccept, requestReset, resetPassword, idle, canReset };

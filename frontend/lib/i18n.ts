@@ -6,6 +6,7 @@ import { initReactI18next } from 'react-i18next';
 // ─── Bundled translations (no HTTP fetch needed) ──────────────────────────────
 const en = {
   nav: {
+    profile: 'Profile',
     home: 'Home', report: 'Report Issue', budget: 'Budget',
     hub: 'Civic Hub', forum: 'Forum', alerts: 'Alerts', complaints: 'My Complaints',
     login: 'Login', logout: 'Logout', register: 'Register', toggle_menu: 'Toggle menu',
@@ -496,6 +497,23 @@ const en = {
     need_photo: 'Please upload a photo.', done: 'Issue marked as resolved!', failed: 'Failed to resolve issue',
     before: 'BEFORE', after: 'AFTER', photo_alt: 'Issue photo', no_location: 'Location not provided',
   },
+  profile: {
+    title: 'My profile', details: 'Your details', area_saved: 'Your ward or sector has been saved.',
+    area_failed: 'Could not save your ward or sector. Please try again.',
+    change_password: 'Change password', current_password: 'Current password', new_password: 'New password',
+    repeat_password: 'New password again', password_changed: 'Your password has been changed. Other devices have been signed out.',
+    password_help: 'At least 8 characters, with letters, numbers and special characters. Changing it signs out your other devices.',
+    errors: {
+      PASSWORD_MISMATCH: 'The two new passwords do not match.',
+      PASSWORD_FIELDS_REQUIRED: 'Enter your current password and a new one.',
+      PASSWORD_WEAK: 'The new password must be 8-72 characters with letters, numbers, and special characters.',
+      PASSWORD_SAME: 'The new password must be different from the current one.',
+      CURRENT_PASSWORD_WRONG: 'Your current password is not correct.',
+      PASSWORD_CHANGE_LIMITED: 'Too many password change attempts. Please try again later.',
+      PASSWORD_CHANGE_CONFLICT: 'Your password was changed elsewhere. Please sign in again.',
+      failed: 'Could not change your password. Please try again.',
+    },
+  },
   limits: {
     counter: '{{used}} / {{max}}',
     too_long: 'Too long: please keep this to {{max}} characters or fewer.',
@@ -519,6 +537,7 @@ const en = {
 
 const kn: typeof en = {
   nav: {
+    profile: 'ಪ್ರೊಫೈಲ್',
     home: 'ಮುಖಪುಟ', report: 'ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ', budget: 'ಬಜೆಟ್',
     hub: 'ನಾಗರಿಕ ಕೇಂದ್ರ', forum: 'ಚರ್ಚಾ ವೇದಿಕೆ', alerts: 'ಎಚ್ಚರಿಕೆಗಳು', complaints: 'ನನ್ನ ದೂರುಗಳು',
     login: 'ಲಾಗಿನ್', logout: 'ಲಾಗ್ ಔಟ್', register: 'ನೋಂದಣಿ', toggle_menu: 'ಮೆನು ತೆರೆ/ಮುಚ್ಚಿ',
@@ -1008,6 +1027,23 @@ const kn: typeof en = {
     drop: 'ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ ಅಥವಾ ಇಲ್ಲಿ ಎಳೆದು ಬಿಡಿ', formats: 'JPG, PNG, WEBP, ಗರಿಷ್ಠ 5MB', resolving: 'ಪರಿಹರಿಸಲಾಗುತ್ತಿದೆ...', confirm: 'ಪರಿಹಾರ ದೃಢೀಕರಿಸಿ',
     need_photo: 'ದಯವಿಟ್ಟು ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.', done: 'ಸಮಸ್ಯೆ ಪರಿಹಾರವಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ!', failed: 'ಸಮಸ್ಯೆಯನ್ನು ಪರಿಹರಿಸಲಾಗಲಿಲ್ಲ',
     before: 'ಮೊದಲು', after: 'ನಂತರ', photo_alt: 'ಸಮಸ್ಯೆಯ ಫೋಟೋ', no_location: 'ಸ್ಥಳ ನೀಡಿಲ್ಲ',
+  },
+  profile: {
+    title: 'ನನ್ನ ಪ್ರೊಫೈಲ್', details: 'ನಿಮ್ಮ ವಿವರಗಳು', area_saved: 'ನಿಮ್ಮ ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಉಳಿಸಲಾಗಿದೆ.',
+    area_failed: 'ನಿಮ್ಮ ವಾರ್ಡ್ ಅಥವಾ ಸೆಕ್ಟರ್ ಉಳಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    change_password: 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ', current_password: 'ಪ್ರಸ್ತುತ ಪಾಸ್‌ವರ್ಡ್', new_password: 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್',
+    repeat_password: 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತೊಮ್ಮೆ', password_changed: 'ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಲಾಗಿದೆ. ಇತರ ಸಾಧನಗಳಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಲಾಗಿದೆ.',
+    password_help: 'ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು; ಅಕ್ಷರಗಳು, ಅಂಕಿಗಳು ಮತ್ತು ವಿಶೇಷ ಚಿಹ್ನೆಗಳಿರಬೇಕು. ಬದಲಿಸಿದಾಗ ನಿಮ್ಮ ಇತರ ಸಾಧನಗಳು ಲಾಗ್ ಔಟ್ ಆಗುತ್ತವೆ.',
+    errors: {
+      PASSWORD_MISMATCH: 'ಎರಡು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ.',
+      PASSWORD_FIELDS_REQUIRED: 'ಪ್ರಸ್ತುತ ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.',
+      PASSWORD_WEAK: 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ 8-72 ಅಕ್ಷರಗಳಿರಬೇಕು ಮತ್ತು ಅಕ್ಷರಗಳು, ಅಂಕಿಗಳು ಹಾಗೂ ವಿಶೇಷ ಚಿಹ್ನೆಗಳನ್ನು ಹೊಂದಿರಬೇಕು.',
+      PASSWORD_SAME: 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಪ್ರಸ್ತುತದ್ದಕ್ಕಿಂತ ಭಿನ್ನವಾಗಿರಬೇಕು.',
+      CURRENT_PASSWORD_WRONG: 'ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಪಾಸ್‌ವರ್ಡ್ ಸರಿಯಿಲ್ಲ.',
+      PASSWORD_CHANGE_LIMITED: 'ಹಲವು ಬಾರಿ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಲು ಪ್ರಯತ್ನಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.',
+      PASSWORD_CHANGE_CONFLICT: 'ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಬೇರೆಡೆ ಬದಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಲಾಗಿನ್ ಮಾಡಿ.',
+      failed: 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    },
   },
   limits: {
     counter: '{{used}} / {{max}}',

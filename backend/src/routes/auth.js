@@ -112,6 +112,17 @@ const resetEmailLimiter = rateLimit({
 });
 const unlessSignedIn = (limiter) => (req, res, next) => (req.user ? next() : limiter(req, res, next));
 
+// Changing your own password, keyed by account: a stolen session cannot guess the current
+// password quickly, and repeated changes cannot use up the daily email quota.
+const passwordChangeLimit = (max, windowMs, options) => rateLimit({
+  windowMs, max, ...options,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `password-change:${req.user.id}`,
+  message: { error: 'Too many password change attempts. Please try again later.', code: 'PASSWORD_CHANGE_LIMITED' },
+});
+const passwordGuessLimiter = passwordChangeLimit(5, FIFTEEN_MINUTES, { skipSuccessfulRequests: true });
+const passwordChangesPerDayLimiter = passwordChangeLimit(3, 24 * 60 * 60 * 1000, { skipFailedRequests: true });
+
 // ── Validation ───────────────────────────────────────────────────────────────
 function normalizePhone(phone) {
   return String(phone ?? '').replace(/\D/g, '');
@@ -120,6 +131,20 @@ function normalizePhone(phone) {
 function validatePhoneNumber(phone) {
   const normalized = normalizePhone(phone);
   return PHONE_PATTERN.test(normalized) ? null : 'Phone number must be exactly 10 digits.';
+}
+
+/** The same rule at sign-up and on the profile page. Returns the error body, or null. */
+function areaError(area_type, ward_number) {
+  if (!AREA_TYPES.includes(area_type)) {
+    return { error: 'Choose Ward or Sector.', code: 'AREA_TYPE_REQUIRED' };
+  }
+  if (!Number.isInteger(ward_number) || ward_number < AREA_NUMBER.min || ward_number > AREA_NUMBER.max) {
+    return {
+      error: `Enter your ward or sector number as a whole number from ${AREA_NUMBER.min} to ${AREA_NUMBER.max}.`,
+      code: 'AREA_NUMBER_INVALID', min: AREA_NUMBER.min, max: AREA_NUMBER.max,
+    };
+  }
+  return null;
 }
 
 function normalizeEmail(email) {
@@ -170,15 +195,8 @@ router.post('/register', registerLimiter, async (req, res) => {
   }
 
   // Checked before the email is looked up, so the answer never depends on whether it has an account.
-  if (!AREA_TYPES.includes(area_type)) {
-    return res.status(400).json({ error: 'Choose Ward or Sector.', code: 'AREA_TYPE_REQUIRED' });
-  }
-  if (!Number.isInteger(ward_number) || ward_number < AREA_NUMBER.min || ward_number > AREA_NUMBER.max) {
-    return res.status(400).json({
-      error: `Enter your ward or sector number as a whole number from ${AREA_NUMBER.min} to ${AREA_NUMBER.max}.`,
-      code: 'AREA_NUMBER_INVALID', min: AREA_NUMBER.min, max: AREA_NUMBER.max,
-    });
-  }
+  const badArea = areaError(area_type, ward_number);
+  if (badArea) return res.status(400).json(badArea);
 
   try {
     await signup.signUp({
@@ -253,6 +271,57 @@ router.post('/logout', async (req, res) => {
 // ── GET /api/auth/me ──────────────────────────────────────────────────────────
 router.get('/me', authMiddleware, (req, res) => {
   res.json({ user: userStore.toPublicUser(req.user), permissions: permissionsFor(req.user.role) });
+});
+
+// ── PATCH /api/auth/profile/area ──────────────────────────────────────────────
+// A citizen's own ward or sector. The account comes from the session, never from the request.
+router.patch('/profile/area', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'citizen') {
+    return res.status(403).json({ error: 'Only citizen accounts have a ward or sector.', code: 'CITIZENS_ONLY' });
+  }
+  const { area_type, ward_number } = req.body ?? {};
+  const badArea = areaError(area_type, ward_number);
+  if (badArea) return res.status(400).json(badArea);
+  try {
+    const updated = await userStore.updateCitizenArea(req.user.id, area_type, ward_number);
+    if (!updated) return res.status(404).json({ error: 'Account not found.' });
+    res.json({ user: userStore.toPublicUser(updated) });
+  } catch (err) {
+    console.error('Profile update failed:', err.message);
+    res.status(500).json({ error: 'Could not save your ward or sector.' });
+  }
+});
+
+// ── POST /api/auth/password/change ────────────────────────────────────────────
+// For any signed-in account. It ends every other session and renews this one. A wrong current
+// password is a 400, so the interface does not mistake it for an ended session.
+router.post('/password/change', authMiddleware, passwordGuessLimiter, passwordChangesPerDayLimiter, async (req, res) => {
+  const { current_password, new_password } = req.body ?? {};
+  if (typeof current_password !== 'string' || !current_password || typeof new_password !== 'string' || !new_password) {
+    return res.status(400).json({ error: 'Enter your current password and a new one.', code: 'PASSWORD_FIELDS_REQUIRED' });
+  }
+  const passwordError = validatePassword(new_password);
+  if (passwordError) return res.status(400).json({ error: passwordError, code: 'PASSWORD_WEAK' });
+
+  try {
+    const oldHash = await userStore.findPasswordHash(req.user.id);
+    if (!oldHash || !(await bcrypt.compare(current_password, oldHash))) {
+      return res.status(400).json({ error: 'Your current password is not correct.', code: 'CURRENT_PASSWORD_WRONG' });
+    }
+    if (await bcrypt.compare(new_password, oldHash)) {
+      return res.status(400).json({ error: 'The new password must be different.', code: 'PASSWORD_SAME' });
+    }
+    const updated = await userStore.changePassword(req.user.id, oldHash, await bcrypt.hash(new_password, BCRYPT_COST));
+    if (!updated) {
+      return res.status(409).json({ error: 'Your password was changed elsewhere. Sign in again.', code: 'PASSWORD_CHANGE_CONFLICT' });
+    }
+    setSessionCookie(res, updated);
+    await passwordReset.afterPasswordChange(updated);
+    res.json({ message: 'Your password has been changed.' });
+  } catch (err) {
+    console.error('Password change failed:', err.message);
+    res.status(500).json({ error: 'Could not change your password.' });
+  }
 });
 
 // ── Email verification ────────────────────────────────────────────────────────
