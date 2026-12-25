@@ -63,7 +63,7 @@ export default function AlertsPage() {
           <p className="page-subtitle">{t('alerts.subtitle')}</p>
         </div>
 
-        {!isLoading && !loadError && alerts.length > 0 && <SampleDataNotice />}
+        {!isLoading && !loadError && alerts.length > 0 && <SampleDataNotice texts={alerts.flatMap((a) => [a.title_en, a.title_kn])} />}
 
         {isLoading ? (
           <div role="status" style={{ textAlign: 'center', padding: 60, color: '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>

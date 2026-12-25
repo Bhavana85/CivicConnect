@@ -458,7 +458,7 @@ export default function ForumPage() {
               </div>
             ) : (
               <>
-                <SampleDataNotice />
+                <SampleDataNotice texts={complaints.map((c) => c.title)} />
                 {complaints.map((issue, i) => (
                   <div key={issue.id} data-complaint-id={String(issue.id)} style={{ animationDelay: `${i * 60}ms` }} className="animate-fade-in-up">
                     {issue.is_mine && (

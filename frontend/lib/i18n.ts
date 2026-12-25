@@ -571,7 +571,7 @@ const en = {
     rate_limited: 'You are doing that too often. Please wait a few minutes and try again.',
   },
   sampleData: {
-    notice: 'Some records on this page are sample data from the development database (Bengaluru placeholders), not Bagalkot records.',
+    notice: 'Items marked "Sample" on this page are made-up examples, not Bagalkot records.',
   },
 };
 
@@ -1142,7 +1142,7 @@ const kn: typeof en = {
     rate_limited: 'ನೀವು ತುಂಬಾ ಬೇಗ ಬೇಗ ಮಾಡುತ್ತಿದ್ದೀರಿ. ದಯವಿಟ್ಟು ಕೆಲವು ನಿಮಿಷ ಕಾಯ್ದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   },
   sampleData: {
-    notice: 'ಈ ಪುಟದ ಕೆಲವು ದಾಖಲೆಗಳು ಅಭಿವೃದ್ಧಿ ಡೇಟಾಬೇಸ್‌ನ ಮಾದರಿ ಮಾಹಿತಿ (ಬೆಂಗಳೂರಿನ ತಾತ್ಕಾಲಿಕ ದಾಖಲೆಗಳು); ಬಾಗಲಕೋಟೆಯ ದಾಖಲೆಗಳಲ್ಲ.',
+    notice: 'ಈ ಪುಟದಲ್ಲಿ "ಮಾದರಿ" ಎಂದು ಗುರುತಿಸಿದವು ಕಾಲ್ಪನಿಕ ಉದಾಹರಣೆಗಳು, ಬಾಗಲಕೋಟೆಯ ದಾಖಲೆಗಳಲ್ಲ.',
   },
 };
 

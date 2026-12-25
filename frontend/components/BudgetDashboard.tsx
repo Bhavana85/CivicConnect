@@ -91,7 +91,7 @@ export default function BudgetDashboard() {
 
   // Bar chart data
   const barData = {
-    labels: filtered.map((d) => d.department.split(' ').slice(0, 2).join(' ')),
+    labels: filtered.map((d) => d.department),
     datasets: [
       {
         label: t('budget.allocated'),
@@ -145,7 +145,7 @@ export default function BudgetDashboard() {
 
   // Doughnut chart
   const doughnutData = {
-    labels: budgetData.map((d) => d.department.split(' ')[0]),
+    labels: budgetData.map((d) => d.department),
     datasets: [
       {
         data: budgetData.map((d) => d.allocated),
@@ -215,7 +215,7 @@ export default function BudgetDashboard() {
         </div>
       ) : (
       <>
-      <SampleDataNotice />
+      <SampleDataNotice texts={budgetData.map((d) => d.department)} />
       {/* Summary Stats */}
       <div className="grid-4 animate-fade-in-up delay-100" style={{ marginBottom: 28 }}>
         {[
@@ -272,7 +272,7 @@ export default function BudgetDashboard() {
                 transition: 'all 0.2s',
               }}
             >
-              {d.department.split(' ')[0]}
+              {d.department}
             </button>
           ))}
         </div>
@@ -341,7 +341,6 @@ export default function BudgetDashboard() {
                         <div style={{ width: 12, height: 12, borderRadius: 3, background: DEPT_COLORS[i], flexShrink: 0 }} />
                         <div>
                           <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{d.department}</div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{d.category}</div>
                         </div>
                       </div>
                     </td>

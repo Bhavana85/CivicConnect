@@ -3,14 +3,13 @@
 import { useTranslation } from 'react-i18next';
 import { Info } from 'lucide-react';
 
-// database/seed.sql still loads Bengaluru placeholder rows (budget items, alerts,
-// complaints). While it does, pages that list that data say so. Set this to false
-// once the seed has been replaced with verified Bagalkot records.
-export const SHOW_SAMPLE_DATA_NOTICE = true;
+// Sample rows carry "(Sample" or "(ಮಾದರಿ" in their title or department name
+// (database/seed.sql). The notice appears only when one of them is on the page.
+const SAMPLE_MARKER = /\((Sample|ಮಾದರಿ)/;
 
-export default function SampleDataNotice() {
+export default function SampleDataNotice({ texts }: { texts: (string | null | undefined)[] }) {
   const { t } = useTranslation();
-  if (!SHOW_SAMPLE_DATA_NOTICE) return null;
+  if (!texts.some((text) => text && SAMPLE_MARKER.test(text))) return null;
   return (
     <div
       role="note"
