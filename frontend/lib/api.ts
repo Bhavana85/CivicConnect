@@ -304,7 +304,7 @@ function storeSessionHints(user: SessionUser) {
 }
 
 function clearSessionHints() {
-  [...SESSION_HINT_KEYS, 'cc_user_ward', 'cc_token'].forEach(key => localStorage.removeItem(key));
+  [...SESSION_HINT_KEYS, 'cc_user_ward', 'cc_user_location', 'cc_token'].forEach(key => localStorage.removeItem(key));
 }
 
 function getLocalSession(): { id: any; role: string; is_verified: boolean } | null {

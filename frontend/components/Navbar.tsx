@@ -6,18 +6,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
 import { getCurrentUser, logout } from '../lib/api';
-import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList, User } from 'lucide-react';
+import { LogOut, Home, MapPin, BarChart2, Inbox, MessageSquare, Bell, Landmark, ClipboardList, User, ChevronDown } from 'lucide-react';
 
 const NAV_LINKS = [
   { key: 'nav.home',       href: '/',           icon: <Home size={16} />,          citizenOnly: false, hideForGov: false },
   { key: 'nav.report',     href: '/report',     icon: <MapPin size={16} />,         citizenOnly: true,  hideForGov: false },
   { key: 'nav.complaints', href: '/complaints', icon: <ClipboardList size={16} />,  citizenOnly: true,  hideForGov: false },
-  { key: 'nav.budget',     href: '/budget',     icon: <BarChart2 size={16} />,      citizenOnly: false, hideForGov: false },
+  { key: 'nav.budget',     href: '/budget',     icon: <BarChart2 size={16} />,      citizenOnly: false, hideForGov: false, secondary: true },
   { key: 'nav.forum',      href: '/forum',      icon: <ClipboardList size={16} />,  citizenOnly: false, hideForGov: false, governmentOnly: true },
-  { key: 'nav.hub',        href: '/hub',        icon: <Inbox size={16} />,          citizenOnly: false, hideForGov: false },
+  { key: 'nav.hub',        href: '/hub',        icon: <Inbox size={16} />,          citizenOnly: false, hideForGov: false, secondary: true },
   { key: 'nav.forum',      href: '/forum',      icon: <MessageSquare size={16} />,  citizenOnly: false, hideForGov: true },
-  { key: 'nav.alerts',     href: '/alerts',     icon: <Bell size={16} />,           citizenOnly: false, hideForGov: false },
-  { key: 'nav.profile',    href: '/profile',    icon: <User size={16} />,           citizenOnly: false, hideForGov: false, signedInOnly: true },
+  { key: 'nav.alerts',     href: '/alerts',     icon: <Bell size={16} />,           citizenOnly: false, hideForGov: false, secondary: true },
+  { key: 'nav.profile',    href: '/profile',    icon: <User size={16} />,           citizenOnly: false, hideForGov: false, signedInOnly: true, secondary: true },
 ];
 
 export default function Navbar() {
@@ -25,6 +25,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [userRole, setUserRole] = useState('');
   const [verifiedRole, setVerifiedRole] = useState('');
@@ -44,6 +45,19 @@ export default function Navbar() {
       .catch(() => setVerifiedRole(''));
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => { setMoreOpen(false); setMenuOpen(false); }, [pathname]);
+
+  const links = NAV_LINKS.filter((link) => {
+    if (link.hideForGov && userRole === 'government') return false;
+    if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
+    if (link.citizenOnly && userRole !== 'citizen') return false;
+    if ('signedInOnly' in link && !verifiedRole) return false;
+    return true;
+  });
+  const isSecondary = (link: (typeof NAV_LINKS)[number]) => 'secondary' in link;
+  const labelOf = (link: (typeof NAV_LINKS)[number]) =>
+    userRole === 'government' && link.href === '/forum' ? t('government.ui.reported_issues') : t(link.key);
 
   const handleLogout = async () => {
     await logout().catch(() => {});
@@ -106,15 +120,7 @@ export default function Navbar() {
 
         {/* Desktop Nav */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} className="desktop-nav">
-          {mounted && NAV_LINKS
-            .filter(link => {
-              if (link.hideForGov && userRole === 'government') return false;
-              if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
-              if (link.citizenOnly && userRole !== 'citizen') return false;
-              if ('signedInOnly' in link && !verifiedRole) return false;
-              return true;
-            })
-            .map((link) => {
+          {mounted && links.filter((link) => !isSecondary(link)).map((link) => {
             const isActive = pathname === link.href;
             return (
               <Link
@@ -147,16 +153,40 @@ export default function Navbar() {
                 }}
               >
                 <span style={{ fontSize: '0.9rem' }}>{link.icon}</span>
-                {userRole === 'government' && link.href === '/forum' ? t('government.ui.reported_issues') : t(link.key)}
+                {labelOf(link)}
               </Link>
             );
           })}
+          {mounted && links.some(isSecondary) && (
+            <div style={{ position: 'relative' }} onKeyDown={(e) => { if (e.key === 'Escape') setMoreOpen(false); }}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMoreOpen(false); }}>
+              <button id="more-menu-toggle" type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                  color: 'white', fontSize: '0.85rem', fontWeight: links.some((l) => isSecondary(l) && l.href === pathname) ? 600 : 400,
+                  background: moreOpen || links.some((l) => isSecondary(l) && l.href === pathname) ? 'rgba(255,255,255,0.2)' : 'transparent',
+                }}>
+                {t('nav.more')} <ChevronDown size={14} />
+              </button>
+              {moreOpen && (
+                <div id="more-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', minWidth: 200, padding: 6, borderRadius: 10, background: 'var(--color-primary-dark)', boxShadow: '0 8px 24px rgba(0,0,0,0.3)' }}>
+                  {links.filter(isSecondary).map((link) => (
+                    <Link key={link.href} href={link.href} onClick={() => setMoreOpen(false)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 8, color: 'white', fontSize: '0.85rem', textDecoration: 'none', background: pathname === link.href ? 'rgba(255,255,255,0.18)' : 'transparent' }}>
+                      {link.icon} {labelOf(link)}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {(verifiedRole === 'government' || verifiedRole === 'admin') && (
             <span
+              className="nav-wide"
               aria-label={t(verifiedRole === 'admin' ? 'government.ui.roles.admin' : 'government.ui.roles.government')}
               style={{
                 color: 'white',
@@ -176,6 +206,7 @@ export default function Navbar() {
           {verifiedRole !== '' && (
           <button
             id="logout-btn"
+            className="nav-wide"
             onClick={handleLogout}
             title={t('nav.logout')}
             style={{
@@ -236,15 +267,7 @@ export default function Navbar() {
           }}
           className="mobile-menu"
         >
-          {NAV_LINKS
-            .filter(link => {
-              if (link.hideForGov && userRole === 'government') return false;
-              if ('governmentOnly' in link && link.governmentOnly && userRole !== 'government') return false;
-              if (link.citizenOnly && userRole !== 'citizen') return false;
-              if ('signedInOnly' in link && !verifiedRole) return false;
-              return true;
-            })
-            .map((link) => {
+          {links.map((link) => {
             const isActive = pathname === link.href;
             return (
               <Link
@@ -265,17 +288,27 @@ export default function Navbar() {
                   marginBottom: 4,
                 }}
               >
-                {link.icon} {userRole === 'government' && link.href === '/forum' ? t('government.ui.reported_issues') : t(link.key)}
+                {link.icon} {labelOf(link)}
               </Link>
             );
           })}
+          {verifiedRole !== '' && (
+            <button id="logout-btn-mobile" type="button" onClick={handleLogout}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'white', fontSize: '0.9rem', cursor: 'pointer' }}>
+              <LogOut size={16} /> {t('nav.logout')}
+            </button>
+          )}
         </div>
       )}
 
       <style>{`
-        @media (max-width: 768px) {
-          .desktop-nav { display: none !important; }
+        .desktop-nav a, .desktop-nav button, #logout-btn { white-space: nowrap; }
+        @media (max-width: 1100px) {
+          .desktop-nav, .nav-wide { display: none !important; }
           .mobile-menu-btn { display: flex !important; }
+        }
+        @media (min-width: 1101px) {
+          .mobile-menu { display: none; }
         }
       `}</style>
     </nav>

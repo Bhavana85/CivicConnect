@@ -8,7 +8,6 @@ import CharCounter from '@/components/CharCounter';
 import { isTooLong } from '@/lib/limits';
 import { useTranslation } from 'react-i18next';
 import IssueCard from '@/components/IssueCard';
-import ProfileSetup from '@/components/ProfileSetup';
 import { getReports, getForumPosts, createForumPost, upvoteForumPost, getForumReplies, isUnauthorizedError, apiErrorStatus, apiErrorCode } from '@/lib/api';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
 import toast from 'react-hot-toast';
@@ -34,7 +33,6 @@ export default function ForumPage() {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<Tab>('complaints');
   const [mounted, setMounted] = useState(false);
-  const [showProfileSetup, setShowProfileSetup] = useState(false);
   // cc_user_* only remembers who was signed in. The server decides; a 401 marks the session as lost.
   const [hasSessionHint, setHasSessionHint] = useState(false);
   const [sessionLost, setSessionLost] = useState(false);
@@ -108,8 +106,6 @@ export default function ForumPage() {
     const roleHint = localStorage.getItem('cc_user_role');
     setHasSessionHint(Boolean(roleHint));
     setUserRole(roleHint || 'citizen');
-    // The profile prompt is only for someone who is signed in but has no name on record.
-    if (roleHint && !localStorage.getItem('cc_user_name')) setShowProfileSetup(true);
     localStorage.removeItem('cc_user_ward'); // left over from the old "join a community" step
   }, []);
 
@@ -256,7 +252,6 @@ export default function ForumPage() {
   return (
     <>
       <Navbar />
-      {showProfileSetup && <ProfileSetup onComplete={() => setShowProfileSetup(false)} />}
 
       <div className="page-container" style={{ paddingTop: 24, paddingBottom: 64 }}>
         <EmailVerifyNotice />

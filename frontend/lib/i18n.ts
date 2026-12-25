@@ -6,6 +6,7 @@ import { initReactI18next } from 'react-i18next';
 // ─── Bundled translations (no HTTP fetch needed) ──────────────────────────────
 const en = {
   nav: {
+    more: 'More',
     profile: 'Profile',
     home: 'Home', report: 'Report Issue', budget: 'Budget',
     hub: 'Civic Hub', forum: 'Forum', alerts: 'Alerts', complaints: 'My Complaints',
@@ -522,21 +523,11 @@ const en = {
   sampleData: {
     notice: 'Some records on this page are sample data from the development database (Bengaluru placeholders), not Bagalkot records.',
   },
-  profileSetup: {
-    unsupported: 'Your browser cannot share your location.', missing: 'Please provide your name and location.',
-    failed: 'Failed to save profile.', locationSet: 'Location set successfully', coordinates: 'Lat: {{lat}}, Lng: {{lng}}', update: 'Update',
-    title: 'Complete Your Profile', subtitle: 'Help us connect you with your local neighborhood',
-    nameLabel: 'Full Name', namePlaceholder: 'e.g. Ramesh Kumar',
-    locationLabel: 'Default Neighborhood', fetchLocation: 'Use my current location',
-    locating: 'Finding your location...', locationFound: 'Location acquired!',
-    locationError: 'Could not get location. Please allow access.',
-    locationDesc: 'Your location is used to show relevant local issues.',
-    submit: 'Complete Setup', success: 'Profile setup complete!',
-  },
 };
 
 const kn: typeof en = {
   nav: {
+    more: 'ಇನ್ನಷ್ಟು',
     profile: 'ಪ್ರೊಫೈಲ್',
     home: 'ಮುಖಪುಟ', report: 'ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ', budget: 'ಬಜೆಟ್',
     hub: 'ನಾಗರಿಕ ಕೇಂದ್ರ', forum: 'ಚರ್ಚಾ ವೇದಿಕೆ', alerts: 'ಎಚ್ಚರಿಕೆಗಳು', complaints: 'ನನ್ನ ದೂರುಗಳು',
@@ -1052,17 +1043,6 @@ const kn: typeof en = {
   },
   sampleData: {
     notice: 'ಈ ಪುಟದ ಕೆಲವು ದಾಖಲೆಗಳು ಅಭಿವೃದ್ಧಿ ಡೇಟಾಬೇಸ್‌ನ ಮಾದರಿ ಮಾಹಿತಿ (ಬೆಂಗಳೂರಿನ ತಾತ್ಕಾಲಿಕ ದಾಖಲೆಗಳು); ಬಾಗಲಕೋಟೆಯ ದಾಖಲೆಗಳಲ್ಲ.',
-  },
-  profileSetup: {
-    unsupported: 'ನಿಮ್ಮ ಬ್ರೌಸರ್ ಸ್ಥಳ ಹಂಚಿಕೊಳ್ಳಲು ಸಾಧ್ಯವಿಲ್ಲ.', missing: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರು ಮತ್ತು ಸ್ಥಳ ನೀಡಿ.',
-    failed: 'ಪ್ರೊಫೈಲ್ ಉಳಿಸಲಾಗಲಿಲ್ಲ.', locationSet: 'ಸ್ಥಳವನ್ನು ಹೊಂದಿಸಲಾಗಿದೆ', coordinates: 'ಅಕ್ಷಾಂಶ: {{lat}}, ರೇಖಾಂಶ: {{lng}}', update: 'ನವೀಕರಿಸಿ',
-    title: 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಪೂರ್ಣಗೊಳಿಸಿ', subtitle: 'ನಿಮ್ಮ ಸ್ಥಳೀಯ ನೆರೆಹೊರೆಯೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಲು ಸಹಾಯ ಮಾಡಿ',
-    nameLabel: 'ಪೂರ್ಣ ಹೆಸರು', namePlaceholder: 'ಉದಾ. ರಮೇಶ್ ಕುಮಾರ್',
-    locationLabel: 'ಡೀಫಾಲ್ಟ್ ನೆರೆಹೊರೆ', fetchLocation: 'ನನ್ನ ಪ್ರಸ್ತುತ ಸ್ಥಳ ಬಳಸಿ',
-    locating: 'ಸ್ಥಳ ಹುಡುಕಲಾಗುತ್ತಿದೆ...', locationFound: 'ಸ್ಥಳ ಸಿಕ್ಕಿತು!',
-    locationError: 'ಸ್ಥಳ ಪಡೆಯಲಾಗಲಿಲ್ಲ. ಅನುಮತಿ ನೀಡಿ.',
-    locationDesc: 'ನಿಮ್ಮ ಸ್ಥಳ ಸ್ಥಳೀಯ ಸಮಸ್ಯೆಗಳನ್ನು ತೋರಿಸಲು ಬಳಸಲಾಗುತ್ತದೆ.',
-    submit: 'ಸೆಟಪ್ ಪೂರ್ಣಗೊಳಿಸಿ', success: 'ಪ್ರೊಫೈಲ್ ಸೆಟಪ್ ಪೂರ್ಣಗೊಂಡಿದೆ!',
   },
 };
 

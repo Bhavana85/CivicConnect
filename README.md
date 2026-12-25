@@ -277,7 +277,6 @@ CivicConnect/
 │   │   ├── ReportIssue.tsx     # Issue reporting form with map
 │   │   ├── IssueCard.tsx       # Issue display card
 │   │   ├── BudgetDashboard.tsx # Budget charts & tables
-│   │   ├── ProfileSetup.tsx    # First-visit prompt (saves in the browser only)
 │   │   ├── LanguageSwitcher.tsx# EN/KN language toggle
 │   │   └── I18nProvider.tsx    # i18n context provider
 │   ├── lib/
