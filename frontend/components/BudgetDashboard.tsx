@@ -28,9 +28,9 @@ const DEPT_COLORS = [
   '#1a4fa0', '#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444',
 ];
 
+// The same rounding in the totals and in each row, so the rows add up to the total.
 function fmt(crore: number) {
-  if (crore >= 100) return `₹${(crore / 100).toFixed(1)}K Cr`;
-  return `₹${crore.toFixed(1)} Cr`;
+  return `₹${Number(crore.toFixed(2)).toLocaleString('en-IN')} Cr`;
 }
 
 function pct(spent: number, allocated: number) {
@@ -345,10 +345,10 @@ export default function BudgetDashboard() {
                       </div>
                     </td>
                     <td style={{ padding: '16px 20px', fontWeight: 600 }}>
-                      {`₹${Number(d.allocated.toFixed(2))} Cr`}
+                      {fmt(d.allocated)}
                     </td>
                     <td style={{ padding: '16px 20px', fontWeight: 600, color: '#10b981' }}>
-                      {`₹${Number(d.spent.toFixed(2))} Cr`}
+                      {fmt(d.spent)}
                     </td>
                     <td style={{ padding: '16px 20px', minWidth: 160 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
