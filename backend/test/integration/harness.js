@@ -48,7 +48,7 @@ async function createHarness() {
   let server = null;
   let baseUrl = null;
 
-  const email = (label) => `e2e-it-${label}-${runId}@example.test`;
+  const email = (label) => `e2e-it-${label}-${runId}-cctest@gmail.com`;
   const phone = () => `9${String(phoneNumber++).padStart(9, '7')}`;
 
   async function api(apiPath, { method = 'GET', cookie, body, headers = {}, csrf = true } = {}) {

@@ -120,7 +120,7 @@ async function main() {
     });
     ok('officer changes two statuses', (await change(9951)).status === 200 && (await change(9952)).status === 200);
 
-    ok('citizen signs in', await signIn('citizen@example.test', passwords.citizen, false));
+    ok('citizen signs in', await signIn('citizen-cctest@gmail.com', passwords.citizen, false));
     ok('bell: shows 2 unread', await until(`${count} === '2'`, 20000), await js(count));
     await open();
     ok('list: shows both', await until(`${rows}.length === 2`, 15000), await js(`${list}?.innerText`));
@@ -151,7 +151,7 @@ async function main() {
     ok('phone: the list fits the screen', await js(`(() => { const r = ${list}.getBoundingClientRect(); return r.left >= 0 && r.right <= 360; })()`));
     await cdp('Emulation.clearDeviceMetricsOverride');
 
-    ok('officer signs in', await signIn('officer@example.test', passwords.government, true));
+    ok('officer signs in', await signIn('officer-cctest@gmail.com', passwords.government, true));
     await sleep(1500);
     ok('officer: has no bell', await js("!document.querySelector('#notification-bell')"));
   } finally {

@@ -12,6 +12,8 @@ type Role = 'citizen' | 'government';
 type Screen = 'login' | 'signup';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// New accounts only. The server checks this too, and decides who may sign in.
+const GMAIL_PATTERN = /^[^\s@]+@gmail\.com$/i;
 
 const ROLES = {
   citizen:    { icon: <User     size={16} />, accent: '#2563eb', idPlaceholder: 'you@example.com' },
@@ -32,13 +34,15 @@ export default function LoginPage() {
   const [areaNumber, setAreaNumber] = useState('');
   const [showPass,   setShowPass]   = useState(false);
   const [loading,    setLoading]    = useState(false);
+  // The server refused the address at sign-in.
+  const [refused,    setRefused]    = useState(false);
 
   // Already logged in → go home
   useEffect(() => {
     getCurrentUser().then(user => { if (user) router.replace('/'); }).catch(() => {});
   }, [router]);
 
-  const reset = () => { setIdentifier(''); setPassword(''); setFullName(''); setPhone(''); setAreaType(''); setAreaNumber(''); };
+  const reset = () => { setRefused(false); setIdentifier(''); setPassword(''); setFullName(''); setPhone(''); setAreaType(''); setAreaNumber(''); };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +60,11 @@ export default function LoginPage() {
       router.replace('/');
     } catch (err: any) {
       const status = err.response?.status;
+      if (err.response?.data?.code === 'EMAIL_DOMAIN') {
+        setRefused(true);
+        toast.error(t('signin.errors.gmail'));
+        return;
+      }
       toast.error(t(status === 401 ? 'signin.errors.credentials' : status === 403 ? 'signin.errors.deactivated'
         : status === 429 ? 'signin.errors.login_limited' : 'signin.errors.login_failed'));
     } finally { setLoading(false); }
@@ -65,6 +74,10 @@ export default function LoginPage() {
     e.preventDefault();
     if (!EMAIL_PATTERN.test(identifier.trim())) {
       toast.error(t('signin.errors.email'));
+      return;
+    }
+    if (!GMAIL_PATTERN.test(identifier.trim())) {
+      toast.error(t('signin.errors.gmail'));
       return;
     }
 
@@ -189,7 +202,7 @@ export default function LoginPage() {
               {/* Role selector */}
               <div style={{ display: 'flex', gap: 8, marginBottom: 22 }}>
                 {(Object.keys(ROLES) as Array<keyof typeof ROLES>).map(r => (
-                  <button key={r} onClick={() => { setRole(r); setIdentifier(''); if (r !== 'citizen') setScreen('login'); }} style={{
+                  <button key={r} onClick={() => { setRole(r); setRefused(false); setIdentifier(''); if (r !== 'citizen') setScreen('login'); }} style={{
                     flex: 1, padding: '9px 4px', border: `1.5px solid ${role === r ? ROLES[r].accent : '#e2e8f0'}`,
                     borderRadius: 10, cursor: 'pointer', fontWeight: 700, fontSize: '0.72rem',
                     color: role === r ? ROLES[r].accent : '#94a3b8',
@@ -206,9 +219,10 @@ export default function LoginPage() {
                 <div>
                   <label style={lbl}>{t('signin.email')}</label>
                   <input required type="email" value={identifier}
-                    onChange={e => setIdentifier(e.target.value)}
+                    onChange={e => { setIdentifier(e.target.value); setRefused(false); }}
                     placeholder={cfg.idPlaceholder}
                     style={input()} onFocus={focus(cfg.accent)} onBlur={blur} />
+                  {refused && <p role="alert" style={hint}>{t('signin.errors.gmail')}</p>}
                 </div>
                 <div style={{ position: 'relative' }}>
                   <label style={lbl}>{t('signin.password')}</label>
@@ -244,7 +258,8 @@ export default function LoginPage() {
               <div>
                 <label style={lbl}>{t('signin.email')}</label>
                 <input required type="email" value={identifier} onChange={e => setIdentifier(e.target.value)}
-                  placeholder="you@example.com" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
+                  placeholder="you@gmail.com" style={input()} onFocus={focus('#2563eb')} onBlur={blur} />
+                {identifier.includes('@') && !GMAIL_PATTERN.test(identifier.trim()) && <p style={hint}>{t('signin.errors.gmail')}</p>}
               </div>
               <div>
                 <label style={lbl}>{t('signin.phone')}</label>
@@ -301,6 +316,7 @@ const lbl: React.CSSProperties = {
   display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#374151',
   marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.04em',
 };
+const hint: React.CSSProperties = { fontSize: '0.76rem', color: '#b91c1c', margin: '6px 0 0' };
 const btn: React.CSSProperties = {
   width: '100%', padding: '13px', color: 'white', border: 'none', borderRadius: 12,
   fontSize: '0.9rem', fontWeight: 700, cursor: 'pointer',

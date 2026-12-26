@@ -37,7 +37,7 @@ function send(url, { method = 'GET', cookie, body, raw } = {}) {
 
 async function newCitizenCookie() {
   counter += 1;
-  const email = `limits${counter}@example.org`;
+  const email = `limits${counter}-cctest@gmail.com`;
   const password = `Tt1!${crypto.randomBytes(8).toString('hex')}`;
   const response = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',

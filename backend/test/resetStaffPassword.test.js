@@ -29,7 +29,7 @@ async function run(client, answers = ['civicconnect_demo', PASSWORD, PASSWORD]) 
   const output = [];
   const queue = [...answers];
   const done = resetStaffPassword({
-    client, email: 'off@example.org', log: (line) => output.push(line),
+    client, email: 'off-cctest@gmail.com', log: (line) => output.push(line),
     ask: async (label, options) => { asked.push({ label, ...options }); return queue.shift(); },
   });
   return { done, asked, output };

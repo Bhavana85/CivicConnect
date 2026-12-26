@@ -34,7 +34,7 @@ test('register rejects a phone number that is not exactly 10 digits', async () =
       area_type: 'ward',
       ward_number: 5,
       full_name: 'Test User',
-      email: 'invalidphone@example.org',
+      email: 'invalidphone-cctest@gmail.com',
       phone: '987654321',
       password: validPassword(),
     }),
@@ -72,7 +72,7 @@ test('register accepts email providers other than Gmail', async () => {
       area_type: 'ward',
       ward_number: 5,
       full_name: 'Other Provider',
-      email: 'someone@bagalkot.example.in',
+      email: 'someone-cctest@gmail.com',
       phone: '9876543213',
       password: validPassword(),
     }),
@@ -89,7 +89,7 @@ test('register rejects weak passwords', async () => {
       area_type: 'ward',
       ward_number: 5,
       full_name: 'Weak Password User',
-      email: 'weakpass@example.org',
+      email: 'weakpass-cctest@gmail.com',
       phone: '9876543212',
       password: 'x',
     }),
@@ -108,7 +108,7 @@ test('register accepts special characters in the password', async () => {
       area_type: 'ward',
       ward_number: 5,
       full_name: 'Valid User',
-      email: 'specialpass@example.org',
+      email: 'specialpass-cctest@gmail.com',
       phone: '9876543210',
       password: `${validPassword()}!#`,
     }),
@@ -126,7 +126,7 @@ test('government login accepts email credentials instead of ward numbers', async
     body: JSON.stringify({
       area_type: 'ward',
       ward_number: 5,
-      identifier: 'officer@example.test',
+      identifier: 'officer-cctest@gmail.com',
       password: passwords.government,
       roleType: 'government',
     }),
@@ -135,5 +135,5 @@ test('government login accepts email credentials instead of ward numbers', async
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.user.role, 'government');
-  assert.equal(body.user.email, 'officer@example.test');
+  assert.equal(body.user.email, 'officer-cctest@gmail.com');
 });

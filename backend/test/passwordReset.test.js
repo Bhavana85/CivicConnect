@@ -48,7 +48,7 @@ const forgot = (email) => post('/api/auth/password/forgot', { body: { email } })
 const reset = (email, code, password = NEW_PASSWORD) => post('/api/auth/password/reset', { body: { email, code, password } });
 const login = (email, password, roleType = 'citizen') => post('/api/auth/login', { body: { identifier: email, password, roleType } });
 /** An address with no account; each call is a new one, because the route limits are per address. */
-const ghost = () => `nobody${++counter}@example.org`;
+const ghost = () => `nobody${++counter}-cctest@gmail.com`;
 const snapshot = async (response) => ({ status: response.status, body: await response.text() });
 
 /** Adds an account straight to the in-memory store. */
@@ -56,7 +56,7 @@ function addUser(overrides = {}) {
   nextUserId += 1;
   const password = `Tt1!${crypto.randomBytes(8).toString('hex')}`;
   const user = {
-    id: nextUserId, full_name: 'Reset Tester', email: `reset${nextUserId}@example.org`,
+    id: nextUserId, full_name: 'Reset Tester', email: `reset${nextUserId}-cctest@gmail.com`,
     phone: String(7000000000 + nextUserId), password_hash: bcrypt.hashSync(password, 4), ward_number: null,
     preferred_lang: 'en', is_verified: false, role: 'citizen', is_active: true, token_version: 0,
     email_verified_at: new Date().toISOString(), signup_pending: false, created_at: new Date().toISOString(),
@@ -108,7 +108,7 @@ test('the answer to "forgot password" is identical for every kind of address', a
   const pending = addUser({ signup_pending: true, email_verified_at: null });
   const deactivated = addUser({ is_active: false });
   const cases = [
-    citizen.user.email, ghost(), 'admin@example.test', 'officer@example.test',
+    citizen.user.email, ghost(), 'admin-cctest@gmail.com', 'officer-cctest@gmail.com',
     pending.user.email, deactivated.user.email, citizen.user.email.toUpperCase(),
   ];
   const answers = [];
@@ -149,8 +149,8 @@ test('officer and administrator accounts get no code, and nothing about them cha
   const sender = fakeSender();
   emailSender.useSender(sender);
   const before = db.store.users.filter((u) => u.role !== 'citizen').map((u) => u.password_hash);
-  await forgot('admin@example.test');
-  await forgot('officer@example.test');
+  await forgot('admin-cctest@gmail.com');
+  await forgot('officer-cctest@gmail.com');
   await passwordReset.idle();
   assert.equal(sender.sent.length, 0);
   assert.deepEqual(db.store.users.filter((u) => u.role !== 'citizen').map((u) => u.password_hash), before);
@@ -158,8 +158,8 @@ test('officer and administrator accounts get no code, and nothing about them cha
 
 test('even a reset code that exists for an officer, an admin or a pending sign-up cannot be used', async () => {
   const targets = [
-    { email: 'officer@example.test', id: 3, password: passwords.government, role: 'government' },
-    { email: 'admin@example.test', id: 1, password: passwords.admin, role: 'admin' },
+    { email: 'officer-cctest@gmail.com', id: 3, password: passwords.government, role: 'government' },
+    { email: 'admin-cctest@gmail.com', id: 1, password: passwords.admin, role: 'admin' },
   ];
   const pending = addUser({ signup_pending: true, email_verified_at: null });
   targets.push({ email: pending.user.email, id: pending.user.id, password: pending.password, role: 'citizen' });
@@ -216,7 +216,7 @@ test('a wrong code, an unknown email and an account that cannot be reset all fai
   const answers = [
     await snapshot(await reset(user.email, wrong)),
     await snapshot(await reset(ghost(), wrong)),
-    await snapshot(await reset('officer@example.test', wrong)),
+    await snapshot(await reset('officer-cctest@gmail.com', wrong)),
   ];
   for (const answer of answers) assert.deepEqual(answer, answers[0]);
   assert.equal(answers[0].status, 400);
@@ -346,7 +346,7 @@ test('EMAIL_RESET_DAILY_CAP stops reset emails for the whole site, with the same
   assert.equal(sender.sent.length, 1);
 
   const answers = [];
-  for (const email of [second.user.email, ghost(), 'officer@example.test']) {
+  for (const email of [second.user.email, ghost(), 'officer-cctest@gmail.com']) {
     answers.push(await snapshot(await forgot(email)));
   }
   for (const answer of answers) assert.deepEqual(answer, answers[0]);
@@ -390,7 +390,7 @@ test('when email is not set up, every address gets the same 503 and nothing is s
 });
 
 test('the route limits count every request per address and per client', async () => {
-  const email = 'limit-test@example.org';
+  const email = 'limit-test-cctest@gmail.com';
   const statuses = [];
   for (let i = 0; i < 5; i += 1) statuses.push((await forgot(email)).status);
   assert.deepEqual(statuses, [202, 202, 202, 429, 429]);
@@ -402,7 +402,7 @@ test('the route limits count every request per address and per client', async ()
 });
 
 test('reset guesses are limited per address', async () => {
-  const email = 'guess-limit@example.org';
+  const email = 'guess-limit-cctest@gmail.com';
   const statuses = [];
   for (let i = 0; i < 10; i += 1) statuses.push((await reset(email, '000000')).status);
   assert.deepEqual(statuses, [400, 400, 400, 400, 400, 400, 400, 400, 429, 429]);

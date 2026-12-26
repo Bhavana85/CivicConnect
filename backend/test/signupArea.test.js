@@ -35,7 +35,7 @@ const snapshot = async (r) => ({ status: r.status, body: await r.text() });
 function account(overrides = {}) {
   counter += 1;
   return {
-    full_name: 'Area Tester', email: `area${counter}@example.org`, phone: String(6500000000 + counter),
+    full_name: 'Area Tester', email: `area${counter}-cctest@gmail.com`, phone: String(6500000000 + counter),
     password: `Tt1!${crypto.randomBytes(8).toString('hex')}`, area_type: 'ward', ward_number: 12, ...overrides,
   };
 }
@@ -97,13 +97,13 @@ test('new and existing emails get the identical reply, valid or not', async () =
   emailSender.useSender(sender);
   for (const overrides of [{}, { area_type: 'sector' }, { area_type: 'x' }, { ward_number: 0 }]) {
     const fresh = await snapshot(await register(account(overrides)));
-    const existing = await snapshot(await register(account({ ...overrides, email: 'citizen@example.test' })));
+    const existing = await snapshot(await register(account({ ...overrides, email: 'citizen-cctest@gmail.com' })));
     assert.deepEqual(existing, fresh, JSON.stringify(overrides));
   }
 });
 
 test('signing up again never changes an existing account\'s area', async () => {
-  const citizen = db.store.users.find((u) => u.email === 'citizen@example.test');
+  const citizen = db.store.users.find((u) => u.email === 'citizen-cctest@gmail.com');
   const before = { area_type: citizen.area_type, ward_number: citizen.ward_number };
   assert.equal((await register(account({ email: citizen.email, area_type: 'sector', ward_number: 999 }))).status, 202);
   assert.deepEqual({ area_type: citizen.area_type, ward_number: citizen.ward_number }, before);
@@ -118,7 +118,7 @@ test('an account without it keeps working, and shows a null type', async () => {
 
 test('only the owner ever receives it, and it restricts nothing', async () => {
   db.store.users.push({
-    id: 9601, full_name: 'Sector Person', email: 'sector9601@example.org', phone: '6599999601', password_hash: 'x',
+    id: 9601, full_name: 'Sector Person', email: 'sector9601-cctest@gmail.com', phone: '6599999601', password_hash: 'x',
     ward_number: 877, area_type: 'sector', preferred_lang: 'en', is_verified: false, role: 'citizen', is_active: true,
     token_version: 0, email_verified_at: new Date().toISOString(), signup_pending: false, created_at: new Date().toISOString(),
   });

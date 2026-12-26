@@ -8,6 +8,7 @@ const emailVerification = require('../services/emailVerification');
 const signup = require('../services/signup');
 const passwordReset = require('../services/passwordReset');
 const { validatePassword } = require('../services/passwordPolicy');
+const { EMAIL_DOMAIN_ERROR, canSignUp, canSignIn } = require('../services/emailDomain');
 const { authMiddleware, optionalAuth, resolveSession } = require('../middleware/authMiddleware');
 const { SECTION_ROLES, permissionsFor } = require('../middleware/permissions');
 const { setSessionCookie, clearSessionCookie, readSessionCookie } = require('../services/session');
@@ -182,6 +183,7 @@ router.post('/register', registerLimiter, async (req, res) => {
   if (emailError) {
     return res.status(400).json({ error: emailError });
   }
+  if (!canSignUp(email)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
 
   const normalizedPhone = normalizePhone(phone);
   const phoneError = validatePhoneNumber(normalizedPhone);
@@ -232,6 +234,8 @@ router.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) => {
   if (!allowedRoles) {
     return res.status(400).json({ error: 'Invalid role type.' });
   }
+  // Decided from the text alone, before any account is looked up.
+  if (!canSignIn(identifier)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
 
   try {
     const user = await userStore.findByEmailWithHash(normalizeEmail(identifier));
@@ -337,6 +341,8 @@ function sendVerificationError(res, err) {
 router.post('/email/send-code', optionalAuth, unlessSignedIn(verifyIpLimiter), unlessSignedIn(verifyAccountLimiter), async (req, res) => {
   try {
     const { email, password } = req.body ?? {};
+    const address = req.user ? req.user.email : email;
+    if (address && !canSignIn(address)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
     const user = req.user ?? await emailVerification.authenticateForVerification(email, password);
     const result = await emailVerification.requestCode(user);
     res.json({ message: 'We sent a verification code to your email address.', ...result });
@@ -350,6 +356,8 @@ router.post('/email/verify', optionalAuth, unlessSignedIn(verifyIpLimiter), unle
   if (typeof code !== 'string' || !OTP_PATTERN.test(code)) {
     return res.status(400).json({ error: 'A 6-digit code is required.', code: 'EMAIL_CODE_FORMAT' });
   }
+  const address = req.user ? req.user.email : email;
+  if (address && !canSignIn(address)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
   try {
     if (req.user) {
       await emailVerification.verifyCode(req.user, code);
@@ -388,6 +396,7 @@ router.post('/password/forgot', forgotIpLimiter, forgotEmailLimiter, async (req,
   if (typeof email !== 'string' || validateEmail(email)) {
     return res.status(400).json({ error: 'Please enter a valid email address.' });
   }
+  if (!canSignIn(email)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
   try {
     await passwordReset.assertCanAccept();
     res.status(202).json({ message: FORGOT_ANSWER });
@@ -405,6 +414,7 @@ router.post('/password/reset', resetIpLimiter, resetEmailLimiter, async (req, re
   // The password policy is checked first, so a weak password does not use up a guess.
   const passwordError = validatePassword(password);
   if (passwordError) return res.status(400).json({ error: passwordError, code: 'PASSWORD_POLICY' });
+  if (email && !canSignIn(email)) return res.status(400).json(EMAIL_DOMAIN_ERROR);
   try {
     await passwordReset.resetPassword({ email, code, password });
     clearSessionCookie(res);

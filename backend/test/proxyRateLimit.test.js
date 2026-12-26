@@ -65,7 +65,7 @@ test('faking X-Forwarded-For does not avoid the registration limit', async () =>
       area_type: 'ward',
       ward_number: 5,
       full_name: 'Spoofing Client',
-      email: `spoof${i}@example.org`,
+      email: `spoof${i}-cctest@gmail.com`,
       phone: String(7000000000 + i),
       password: `Tt1!${crypto.randomBytes(8).toString('hex')}`,
     }, `203.0.113.${i + 1}`);
@@ -79,7 +79,7 @@ test('faking X-Forwarded-For does not avoid the failed-login limit', async () =>
   const statuses = [];
   for (let i = 0; i < 31; i += 1) {
     const response = await send('/api/auth/login', {
-      identifier: `spray${i}@example.test`,
+      identifier: `spray${i}-cctest@gmail.com`,
       password: 'Wrong!pass1',
       roleType: 'citizen',
     }, `198.51.100.${i + 1}`);
