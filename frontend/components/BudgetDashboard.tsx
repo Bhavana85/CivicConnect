@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BUDGET_CHANNEL } from '@/lib/features';
 import { getBudgetSummary, getBudgetYears } from '@/lib/api';
 import SampleDataNotice from '@/components/SampleDataNotice';
 import {
@@ -74,6 +75,14 @@ export default function BudgetDashboard() {
   useEffect(() => {
     loadBudget(null);
   }, [loadBudget]);
+
+  // Totals and charts follow an import confirmed in another tab.
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+    const channel = new BroadcastChannel(BUDGET_CHANNEL);
+    channel.onmessage = () => { loadBudget(year); };
+    return () => channel.close();
+  }, [loadBudget, year]);
 
   const retryBudget = () => {
     setIsLoading(true);

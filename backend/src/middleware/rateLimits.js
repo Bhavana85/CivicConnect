@@ -35,4 +35,5 @@ module.exports = {
   supportLimiter: perUserLimiter('support'),
   feedbackLimiter: perUserLimiter('feedback'),
   duplicateCheckLimiter: perUserLimiter('duplicate_checks'),
+  budgetImportLimiter: perUserLimiter('budget_imports'),
 };

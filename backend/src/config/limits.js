@@ -39,6 +39,7 @@ const RATE_LIMITS = {
   support: { windowMs: 15 * MINUTES, max: 60, what: 'support or upvote actions' },
   feedback: { windowMs: 60 * MINUTES, max: 10, what: 'feedback' },
   duplicate_checks: { windowMs: 15 * MINUTES, max: 30, what: 'duplicate checks' },
+  budget_imports: { windowMs: 15 * MINUTES, max: 20, what: 'document imports' },
 };
 
 // The integration suite sends far more than a person does. Its limits are raised only under

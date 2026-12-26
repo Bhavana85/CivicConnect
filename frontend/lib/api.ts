@@ -5,6 +5,8 @@
  * backend yet still use localStorage, so nothing they store is authoritative.
  */
 
+import type { ReadRow } from './budgetImport';
+
 // ── Types ───────────────────────────────────────────────────────────────────
 export type ReportStatus =
   | 'SUBMITTED'
@@ -667,6 +669,29 @@ export async function getManagedBudget() {
 
 export async function addBudgetItem(input: BudgetItemInput) {
   return { data: await apiRequest('/api/budget', { method: 'POST', body: input }) };
+}
+
+/** Reads a budget document. Nothing is saved; the file goes only to this app's own server. */
+export async function readBudgetDocument(file: File) {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}/api/budget/import/preview`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-CC-CSRF': '1' },
+      body: file,
+    });
+  } catch {
+    throw { response: { data: {}, status: 503 } };
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw { response: { data, status: response.status } };
+  return { data: data as { type: string; rows: ReadRow[] } };
+}
+
+/** Saves the confirmed rows, all of them or none. */
+export async function importBudgetRows(rows: Record<string, unknown>[]) {
+  return { data: await apiRequest<{ created: number; updated: number }>('/api/budget/import', { method: 'POST', body: { rows } }) };
 }
 
 export async function updateBudgetItem(id: string | number, changes: Partial<BudgetItemInput>) {

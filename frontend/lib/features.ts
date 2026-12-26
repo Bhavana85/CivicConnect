@@ -8,3 +8,6 @@ export const SHOW_HUB = false;
 
 // The home page counters are made-up figures, not counted from the database.
 export const SHOW_HOME_STATS = false;
+
+// Tells open budget pages that the figures changed.
+export const BUDGET_CHANNEL = 'cc-budget';

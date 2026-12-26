@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getManagedBudget, addBudgetItem, updateBudgetItem, apiErrorCode, ManagedBudgetItem } from '@/lib/api';
 import { isTooLong } from '@/lib/limits';
 import toast from 'react-hot-toast';
+import BudgetImport from '@/components/BudgetImport';
 
 const EMPTY = { fiscal_year: String(new Date().getFullYear()), department: '', category: '', description: '', allocated: '', spent: '0' };
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
@@ -78,6 +79,7 @@ export default function BudgetManager({ canManage }: { canManage: boolean }) {
   return (
     <section id="budget-manager" className="civic-card" style={{ padding: 24, marginBottom: 40, overflowX: 'auto' }}>
       <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 16 }}>{t('budget.manage.title')}</h2>
+      {items && <BudgetImport items={items} canManage={canManage} onSaved={load} />}
       {(canManage || editing) && (
         <form onSubmit={save} noValidate style={{ marginBottom: 20 }}>
           {error && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{error}</p>}

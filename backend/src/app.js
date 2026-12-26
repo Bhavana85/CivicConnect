@@ -20,6 +20,8 @@ const { JSON_LIMIT_DEFAULT, JSON_LIMIT_IMAGE, usesImageBody } = require('./confi
 
 const smallJson = express.json({ limit: JSON_LIMIT_DEFAULT });
 const imageJson = express.json({ limit: JSON_LIMIT_IMAGE });
+// Up to 100 confirmed budget rows, which may have long Kannada names.
+const importJson = express.json({ limit: '256kb' });
 
 const app = express();
 
@@ -34,7 +36,10 @@ app.use(cors({
   credentials: true,
 }));
 // JSON bodies are small, except on the routes that carry an image as a data URL.
-app.use((req, res, next) => (usesImageBody(req) ? imageJson : smallJson)(req, res, next));
+app.use((req, res, next) => {
+  const parser = req.method === 'POST' && req.path === '/api/budget/import' ? importJson : usesImageBody(req) ? imageJson : smallJson;
+  parser(req, res, next);
+});
 app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
