@@ -41,7 +41,7 @@ function addUser(overrides = {}) {
   nextId += 1;
   const password = `Tt1!${crypto.randomBytes(8).toString('hex')}`;
   const user = {
-    id: nextId, full_name: 'Profile Tester', email: `profile${nextId}@example.org`, phone: String(6700000000 + nextId),
+    id: nextId, full_name: 'Profile Tester', email: `profile${nextId}-cctest@gmail.com`, phone: String(6700000000 + nextId),
     password_hash: bcrypt.hashSync(password, 4), ward_number: null, area_type: null, preferred_lang: 'en', is_verified: false,
     role: 'citizen', is_active: true, token_version: 0, email_verified_at: new Date().toISOString(), signup_pending: false,
     created_at: new Date().toISOString(), ...overrides,

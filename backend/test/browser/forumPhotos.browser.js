@@ -210,7 +210,7 @@ async function main() {
     await checkCards('issue-card', 'forum (visitor, Kannada)', 'ಫೋಟೋ ಲಭ್ಯವಿಲ್ಲ');
 
     // ── Citizen: My Complaints and the report page ──────────────────────────
-    ok('citizen signs in', await signIn('citizen@example.test', passwords.citizen, false));
+    ok('citizen signs in', await signIn('citizen-cctest@gmail.com', passwords.citizen, false));
     await go('/complaints');
     await checkCards('complaint-card', 'my complaints', 'Photo unavailable');
     await js(`(${card('complaint-card', T.none)}).querySelector('[data-testid="complaint-header"]').click()`);
@@ -224,7 +224,7 @@ async function main() {
     await checkCards('report-card', 'report page list', 'Photo unavailable');
 
     // ── Government: complaints waiting to be verified ───────────────────────
-    ok('officer signs in', await signIn('officer@example.test', passwords.government, true));
+    ok('officer signs in', await signIn('officer-cctest@gmail.com', passwords.government, true));
     await until(`!!(${card('verify-row', T.hidden)})`, 30000);
     await reveal('verify-row', T.hidden);
     ok('government: a waiting complaint shows its photo to staff', await until(`${loadedImages('verify-row', T.hidden)} === 1`, 15000), await cardText('verify-row', T.hidden));

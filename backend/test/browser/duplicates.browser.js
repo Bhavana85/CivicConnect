@@ -135,7 +135,7 @@ async function main() {
     };
     const submit = () => js("document.querySelector('#submit-report-btn').click()");
 
-    ok('citizen signs in', await signIn('citizen@example.test', passwords.citizen, false));
+    ok('citizen signs in', await signIn('citizen-cctest@gmail.com', passwords.citizen, false));
 
     await fill('My pothole report');
     await submit();

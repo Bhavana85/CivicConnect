@@ -53,7 +53,7 @@ function account(overrides = {}) {
   counter += 1;
   return {
     full_name: 'Verify Tester',
-    email: `verify${counter}@example.org`,
+    email: `verify${counter}-cctest@gmail.com`,
     phone: String(6000000000 + counter),
     password: `Tt1!${crypto.randomBytes(8).toString('hex')}`,
     area_type: 'ward',
@@ -257,11 +257,11 @@ test('every way of failing gives exactly the same answer', async () => {
     'wrong code': verifyBody(details, wrongCode(code)),
     'wrong password': verifyBody(details, code, { password: 'Wrong!pass123' }),
     'no password': { email: details.email, code },
-    'unknown email': verifyBody(details, code, { email: 'nobody@example.org' }),
+    'unknown email': verifyBody(details, code, { email: 'nobody-cctest@gmail.com' }),
     'already verified': verifyBody(verified.details, verified.code),
-    'government account': { email: 'officer@example.test', password: passwords.government, code },
-    'admin account': { email: 'admin@example.test', password: passwords.admin, code },
-    'verified citizen': { email: 'citizen@example.test', password: passwords.citizen, code },
+    'government account': { email: 'officer-cctest@gmail.com', password: passwords.government, code },
+    'admin account': { email: 'admin-cctest@gmail.com', password: passwords.admin, code },
+    'verified citizen': { email: 'citizen-cctest@gmail.com', password: passwords.citizen, code },
   };
   const answers = new Set();
   for (const [name, body] of Object.entries(attempts)) {
@@ -361,7 +361,7 @@ const snapshot = (user) => JSON.stringify({ ...user });
 test('sign-up cannot alter an existing verified citizen, a government officer or an admin', async () => {
   const sender = fakeSender();
   emailSender.useSender(sender);
-  for (const [id, email] of [[CITIZEN, 'citizen@example.test'], [OFFICER, 'officer@example.test'], [ADMIN, 'admin@example.test']]) {
+  for (const [id, email] of [[CITIZEN, 'citizen-cctest@gmail.com'], [OFFICER, 'officer-cctest@gmail.com'], [ADMIN, 'admin-cctest@gmail.com']]) {
     const before = snapshot(db.store.users.find((u) => u.id === id));
     const attacker = account({ email: email.toUpperCase(), full_name: 'Mallory', password: 'Mallory!pass99' });
     const response = await post('/api/auth/register', { body: attacker });
@@ -376,9 +376,9 @@ test('sign-up cannot alter an existing verified citizen, a government officer or
     assert.match(sent.message, /Someone tried to create a CivicConnect account/);
   }
   // and the owners' own passwords still work while the attacker's does not
-  assert.equal((await post('/api/auth/login', { body: { identifier: 'citizen@example.test', password: passwords.citizen, roleType: 'citizen' } })).status, 200);
-  assert.equal((await post('/api/auth/login', { body: { identifier: 'citizen@example.test', password: 'Mallory!pass99', roleType: 'citizen' } })).status, 401);
-  assert.equal((await post('/api/auth/login', { body: { identifier: 'officer@example.test', password: 'Mallory!pass99', roleType: 'government' } })).status, 401);
+  assert.equal((await post('/api/auth/login', { body: { identifier: 'citizen-cctest@gmail.com', password: passwords.citizen, roleType: 'citizen' } })).status, 200);
+  assert.equal((await post('/api/auth/login', { body: { identifier: 'citizen-cctest@gmail.com', password: 'Mallory!pass99', roleType: 'citizen' } })).status, 401);
+  assert.equal((await post('/api/auth/login', { body: { identifier: 'officer-cctest@gmail.com', password: 'Mallory!pass99', roleType: 'government' } })).status, 401);
 });
 
 test('sign-up cannot replace a citizen who verified, or one not made by the sign-up flow', async () => {
@@ -533,7 +533,7 @@ test('the daily cap stops all sending, including sign-up, before anything is cre
   assert.equal(row(blocked.email), undefined, 'no account is created when the email cannot be sent');
   assert.equal(sender.sent.length, 1);
   // existing emails get the same refusal, so the cap does not reveal which addresses have accounts
-  const existing = await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) });
+  const existing = await post('/api/auth/register', { body: account({ email: 'citizen-cctest@gmail.com' }) });
   assert.equal(existing.status, 503);
 });
 
@@ -549,7 +549,7 @@ test('when email is not set up, sign-up fails clearly and creates no account', a
   assert.equal(row(details.email), undefined);
   assert.equal(sender.sent.length, 0);
   // an existing email gets exactly the same answer
-  const existing = await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) });
+  const existing = await post('/api/auth/register', { body: account({ email: 'citizen-cctest@gmail.com' }) });
   assert.equal(existing.status, 503);
 });
 
@@ -609,7 +609,7 @@ test('a failed notice looks the same as a failed code', async () => {
   emailSender.useSender(sender);
   ageRows(CITIZEN, 2 * 60 * 60 * 1000); // earlier tests already sent this address a notice
   const forNew = await post('/api/auth/register', { body: account() });
-  const forExisting = await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) });
+  const forExisting = await post('/api/auth/register', { body: account({ email: 'citizen-cctest@gmail.com' }) });
   assert.equal(forNew.status, 502);
   assert.equal(forExisting.status, 502);
   assert.equal(await forNew.text(), await forExisting.text());
@@ -626,15 +626,16 @@ test('new and existing emails get identical answers when the cap is reached, ema
   const pair = async () => {
     ageRows(CITIZEN, 2 * 60 * 60 * 1000);
     const forNew = await post('/api/auth/register', { body: account() });
-    const forExisting = await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) });
+    const forExisting = await post('/api/auth/register', { body: account({ email: 'citizen-cctest@gmail.com' }) });
     return [await wire(forNew), await wire(forExisting), forNew.status];
   };
 
   // 1. daily cap reached
   emailSender.useSender(fakeSender());
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
-  const used = (db.store.email_codes || []).filter((r) => new Date(r.created_at) >= today).length;
-  process.env.EMAIL_DAILY_CAP = String(Math.max(used, 1));
+  // One email dated now, so a cap of 1 is reached at any hour (pair() ages other rows, which
+  // just after midnight UTC moves them into yesterday).
+  db.store.email_codes.push({ id: 'cap-marker', user_id: -1, purpose: 'notice', code_hash: '', attempts: 0, used_at: null, created_at: new Date(), expires_at: new Date() });
+  process.env.EMAIL_DAILY_CAP = '1';
   let [a, b, status] = await pair();
   assert.equal(status, 503);
   assert.equal(a, b, 'daily cap');
@@ -687,7 +688,7 @@ test('no response or header carries a code or any EmailJS setting', async () => 
   const details = account();
   ageRows(CITIZEN, 2 * 60 * 60 * 1000); // earlier tests already sent this address a notice
   await capture(await post('/api/auth/register', { body: details }));
-  await capture(await post('/api/auth/register', { body: account({ email: 'citizen@example.test' }) }));
+  await capture(await post('/api/auth/register', { body: account({ email: 'citizen-cctest@gmail.com' }) }));
   const { template_params } = fetchImpl.calls[0].body;
   assert.deepEqual(Object.keys(template_params).sort(), ['message', 'to_email']);
   const code = codeFrom({ message: template_params.message });

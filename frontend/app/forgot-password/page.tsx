@@ -11,7 +11,7 @@ import { requestPasswordReset, resetPassword, getCurrentUser, apiErrorCode } fro
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const KNOWN_CODES = [
   'PASSWORD_RESET_FAILED', 'PASSWORD_RESET_LIMITED', 'PASSWORD_RESET_DAILY_CAP', 'EMAIL_NOT_CONFIGURED',
-  'EMAIL_CODE_FORMAT', 'PASSWORD_POLICY',
+  'EMAIL_CODE_FORMAT', 'PASSWORD_POLICY', 'EMAIL_DOMAIN',
 ];
 
 /**

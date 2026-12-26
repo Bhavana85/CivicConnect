@@ -53,7 +53,7 @@ function newCitizen(overrides = {}) {
   nextEmail += 1;
   return {
     full_name: 'New Citizen',
-    email: `citizen${nextEmail}@example.org`,
+    email: `citizen${nextEmail}-cctest@gmail.com`,
     phone: String(8000000000 + nextEmail),
     password: `Tt1!${crypto.randomBytes(8).toString('hex')}`,
     area_type: 'ward',
@@ -145,7 +145,7 @@ test('registering an email that already has an account looks the same and change
 // ── Login ───────────────────────────────────────────────────────────────────
 
 test('a valid login sets an HttpOnly SameSite=Strict cookie and returns no token', async () => {
-  const response = await login('citizen@example.test', passwords.citizen, 'citizen');
+  const response = await login('citizen-cctest@gmail.com', passwords.citizen, 'citizen');
   assert.equal(response.status, 200);
 
   const body = await response.json();
@@ -175,32 +175,32 @@ test('the Secure cookie flag is set in production', () => {
 });
 
 test('login succeeds for a non-Gmail government email', async () => {
-  const response = await login('officer@example.test', passwords.government, 'government');
+  const response = await login('officer-cctest@gmail.com', passwords.government, 'government');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).user.role, 'government');
 });
 
 test('Senior Administrators sign in through the Government section', async () => {
-  const response = await login('admin@example.test', passwords.admin, 'government');
+  const response = await login('admin-cctest@gmail.com', passwords.admin, 'government');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).user.role, 'admin');
 });
 
 test('there is no separate admin login section', async () => {
-  const response = await login('admin@example.test', passwords.admin, 'admin');
+  const response = await login('admin-cctest@gmail.com', passwords.admin, 'admin');
   assert.equal(response.status, 400);
 });
 
 test('an account cannot sign in through the wrong section', async () => {
-  const asGovernment = await login('citizen@example.test', passwords.citizen, 'government');
+  const asGovernment = await login('citizen-cctest@gmail.com', passwords.citizen, 'government');
   assert.equal(asGovernment.status, 401);
-  const asCitizen = await login('officer@example.test', passwords.government, 'citizen');
+  const asCitizen = await login('officer-cctest@gmail.com', passwords.government, 'citizen');
   assert.equal(asCitizen.status, 401);
 });
 
 test('a wrong password and an unknown account give the same answer', async () => {
-  const wrong = await login('admin@example.test', 'Wrong!pass1', 'government');
-  const unknown = await login('nobody@example.test', 'Wrong!pass1', 'government');
+  const wrong = await login('admin-cctest@gmail.com', 'Wrong!pass1', 'government');
+  const unknown = await login('nobody-cctest@gmail.com', 'Wrong!pass1', 'government');
   assert.equal(wrong.status, 401);
   assert.equal(unknown.status, 401);
   assert.deepEqual(await wrong.json(), await unknown.json());
@@ -291,7 +291,7 @@ test('a deactivated account is refused at login and loses existing sessions', as
   try {
     user(CITIZEN).is_active = false;
     assert.equal((await send('/api/auth/me', { cookie })).status, 401);
-    const response = await login('citizen@example.test', passwords.citizen, 'citizen');
+    const response = await login('citizen-cctest@gmail.com', passwords.citizen, 'citizen');
     assert.equal(response.status, 403);
     assert.equal(cookieFrom(response), null);
   } finally {
@@ -347,7 +347,7 @@ test('an allowed frontend origin passes', async () => {
   const response = await send('/api/auth/login', {
     method: 'POST',
     headers: { Origin: 'http://localhost:3000' },
-    body: { identifier: 'citizen@example.test', password: passwords.citizen, roleType: 'citizen' },
+    body: { identifier: 'citizen-cctest@gmail.com', password: passwords.citizen, roleType: 'citizen' },
   });
   assert.equal(response.status, 200);
 });
@@ -630,18 +630,18 @@ test('registration is rate limited per client address', async () => {
 // ── Login rate limiting (last: it blocks further attempts for this account) ─
 
 test('repeated failures lock out one account without affecting others', async () => {
-  const email = 'lockout-target@example.test';
+  const email = 'lockout-target-cctest@gmail.com';
   const statuses = [];
   for (let i = 0; i < 6; i += 1) {
     statuses.push((await login(email, 'Wrong!pass1', 'citizen')).status);
   }
   assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
-  assert.equal((await login('citizen@example.test', passwords.citizen, 'citizen')).status, 200);
+  assert.equal((await login('citizen-cctest@gmail.com', passwords.citizen, 'citizen')).status, 200);
 });
 
 test('the account limit ignores case and spacing in the email', async () => {
   const statuses = [];
-  for (const email of ['Variant@example.test', 'variant@example.test', ' VARIANT@example.test ', 'variant@EXAMPLE.test', 'variant@example.test', 'variant@example.test']) {
+  for (const email of ['Variant-cctest@gmail.com', 'variant-cctest@gmail.com', ' VARIANT-cctest@gmail.com ', 'variant-cctest@GMAIL.com', 'variant-cctest@gmail.com', 'variant-cctest@gmail.com']) {
     statuses.push((await login(email, 'Wrong!pass1', 'citizen')).status);
   }
   assert.equal(statuses[5], 429);
@@ -649,14 +649,14 @@ test('the account limit ignores case and spacing in the email', async () => {
 
 test('successful logins do not count toward the limit', async () => {
   for (let i = 0; i < 8; i += 1) {
-    assert.equal((await login('officer@example.test', passwords.government, 'government')).status, 200);
+    assert.equal((await login('officer-cctest@gmail.com', passwords.government, 'government')).status, 200);
   }
 });
 
 test('failures from one address are limited across many accounts', async () => {
   const statuses = [];
   for (let i = 0; i < 31; i += 1) {
-    statuses.push((await login(`spray${i}@example.test`, 'Wrong!pass1', 'citizen')).status);
+    statuses.push((await login(`spray${i}-cctest@gmail.com`, 'Wrong!pass1', 'citizen')).status);
   }
   assert.equal(statuses.at(-1), 429);
 });

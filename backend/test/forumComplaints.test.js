@@ -35,7 +35,7 @@ const json = async (r) => ({ status: r.status, body: await r.json().catch(() => 
 
 function addCitizen(id, verified) {
   db.store.users.push({
-    id, full_name: `Forum Tester ${id}`, email: `forum${id}@example.org`, phone: `70000${id}`, password_hash: 'x',
+    id, full_name: `Forum Tester ${id}`, email: `forum${id}-cctest@gmail.com`, phone: `70000${id}`, password_hash: 'x',
     ward_number: null, preferred_lang: 'en', is_verified: false, role: 'citizen', is_active: true, token_version: 0,
     email_verified_at: verified ? new Date().toISOString() : null, signup_pending: false, created_at: new Date().toISOString(),
   });

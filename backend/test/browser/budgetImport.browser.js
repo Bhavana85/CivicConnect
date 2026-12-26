@@ -121,7 +121,7 @@ async function main() {
     const statuses = () => js(rows + ".map((r) => r.dataset.status).join()");
     const alert = "[...document.querySelectorAll('[role=alert]')].map((e) => e.innerText).join(' ')";
 
-    ok('senior officer signs in', await signIn('admin@example.test', passwords.admin, true));
+    ok('senior officer signs in', await signIn('admin-cctest@gmail.com', passwords.admin, true));
     ok('the button is shown', await until("!!document.querySelector('#budget-import-file')", 60000));
     const before = snapshot();
     await pick(doc);
@@ -170,7 +170,7 @@ async function main() {
     store.budget_items.length = 0;
     item(1, 'Water', 'Pipes', 400000, 30000);
     item(2, 'Health', 'Clinics', 900000, 100);
-    ok('another officer signs in', await signIn('officer@example.test', passwords.government, true));
+    ok('another officer signs in', await signIn('officer-cctest@gmail.com', passwords.government, true));
     await pick(doc);
     ok('officer: new items cannot be saved', await until(rows + '.length === 4') && await js(rows + "[0].querySelector('input[type=checkbox]').disabled && " + rows + "[0].innerText.includes('Only a senior officer')"), await statuses());
     ok('officer: allocated is locked', await js(rows + "[1].querySelector('input[data-field=allocated]').disabled"));
@@ -185,7 +185,7 @@ async function main() {
     const wide = await js("document.querySelector('[data-testid=\"import-preview\"]').scrollWidth - document.querySelector('[data-testid=\"import-preview\"]').clientWidth");
     ok('phone width: the preview does not overflow', wide <= 1, wide);
 
-    ok('citizen signs in', await signIn('citizen@example.test', passwords.citizen, false));
+    ok('citizen signs in', await signIn('citizen-cctest@gmail.com', passwords.citizen, false));
     await sleep(3000);
     ok('citizen: no import button', await js("!document.querySelector('#budget-import-file')"));
     const refused = await js("fetch('http://localhost:" + API_PORT + "/api/budget/import', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CC-CSRF': '1' }, body: '{\"rows\":[]}' }).then((r) => r.status)");
