@@ -152,7 +152,8 @@ async function main() {
     ok('panel: at phone width is no wider than the other fields', await js(`${panel}.getBoundingClientRect().width <= document.querySelector('#report-title').getBoundingClientRect().width && ${panel}.scrollWidth <= ${panel}.clientWidth`));
     await cdp('Emulation.clearDeviceMetricsOverride');
     await js(`${panel}.querySelector('li button').click()`);
-    ok('support: the existing complaint is supported', await until(`${panel}.querySelector('li button').disabled`, 15000)
+    // The button is disabled as soon as it is clicked; its label changes only when the server has answered.
+    ok('support: the existing complaint is supported', await until(`${panel}.querySelector('li button').disabled && ${panel}.querySelector('li button').innerText.trim().toLowerCase() === 'supported'`, 15000)
       && (store.report_likes || []).some((s) => String(s.report_id) === '9901' && s.user_id === 2), JSON.stringify(store.report_likes));
     ok('support: nothing new was submitted', mineCount('My pothole report') === 0);
     await setInput('#report-title', 'My pothole report, edited');
