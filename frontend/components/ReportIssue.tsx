@@ -4,6 +4,7 @@ import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
+import { imageErrorText } from '@/lib/systemText';
 import { createReport, getReports, updateReportStatus, apiErrorCode, findPossibleDuplicates, type PossibleDuplicate } from '@/lib/api';
 import PossibleDuplicates from '@/components/PossibleDuplicates';
 import EmailVerifyNotice from '@/components/EmailVerifyNotice';
@@ -211,7 +212,7 @@ export default function ReportIssue() {
     if (!pinLocation) { setLocationMsg(t('report.selectLocation')); return; }
     if (isTooLong(title, 'complaint_title') || isTooLong(description, 'complaint_description') || isTooLong(addressText, 'complaint_address')) return;
     const photoError = photoBase64 ? imageValueError(photoBase64) : null;
-    if (photoError) { toast.error(photoError); return; }
+    if (photoError) { toast.error(imageErrorText(t, photoError)); return; }
     if (userRole === 'citizen') {
       const list = await askForDuplicates(pinLocation);
       if (list.length) { setFound({ key: draftKey, list }); return; }
@@ -276,7 +277,7 @@ export default function ReportIssue() {
 
   const choosePhoto = (file: File, onReady: (value: string) => void, input?: HTMLInputElement) => {
     readImageFile(file).then(onReady).catch((err: Error) => {
-      toast.error(err.message);
+      toast.error(imageErrorText(t, err.message));
       if (input) input.value = '';
     });
   };

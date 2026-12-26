@@ -34,11 +34,11 @@ import {
 } from 'lucide-react';
 
 const FEATURES: { icon: React.ReactNode, title: string, desc: string, href: string, color: string }[] = [
-  { icon: <MapPin size={24} />, title: 'Report an Issue',         desc: 'Spot a pothole, broken streetlight, or garbage pileup? Pin it on the map and notify your ward officials instantly.',                       href: '/report',  color: '#ef4444' },
-  { icon: <BarChart2 size={24} />, title: 'Budget Transparency',     desc: 'Track how your tax money is being spent. View department-wise allocations, expenditures, and utilization rates in real time.',              href: '/budget',  color: '#1a4fa0' },
-  { icon: <MessageSquare size={24} />, title: 'Community Forum',          desc: 'Join ward-level discussions, upvote issues that matter, and collaborate with fellow citizens to drive civic change.',                      href: '/forum',   color: '#10b981' },
-  { icon: <Bell size={24} />, title: 'Local Alerts & Advisories', desc: 'Stay informed about road closures, weather warnings, water supply disruptions, and civic events happening in your area.',                href: '/alerts',  color: '#f59e0b' },
-  { icon: <Inbox size={24} />, title: 'Citizen Hub',              desc: 'Your one-stop civic dashboard — verify your residency, view your profile, and access all government services in one place.',              href: '/hub',     color: '#8b5cf6' },
+  { icon: <MapPin size={24} />, title: 'homePage.report', desc: 'homePage.report_desc',                       href: '/report',  color: '#ef4444' },
+  { icon: <BarChart2 size={24} />, title: 'homePage.budget', desc: 'homePage.budget_desc',              href: '/budget',  color: '#1a4fa0' },
+  { icon: <MessageSquare size={24} />, title: 'homePage.forum', desc: 'homePage.forum_desc',                      href: '/forum',   color: '#10b981' },
+  { icon: <Bell size={24} />, title: 'homePage.alerts', desc: 'homePage.alerts_desc',                href: '/alerts',  color: '#f59e0b' },
+  { icon: <Inbox size={24} />, title: 'homePage.hub', desc: 'homePage.hub_desc',              href: '/hub',     color: '#8b5cf6' },
 ];
 
 const STATS: { valueKey: string, label: string, icon: React.ReactNode, value: string }[] = [
@@ -193,24 +193,24 @@ export default function Home() {
 
           <div className="page-container" style={{ position: 'relative', zIndex: 3, textAlign: 'center' }}>
             <h1 style={{ fontSize: 'clamp(2rem, 4.5vw, 3.2rem)', fontWeight: 900, lineHeight: 1.18, marginBottom: 14, letterSpacing: '-0.03em' }}>
-              Welcome back{userName ? ', ' + userName.split(' ')[0] : ''}!
+              {userName ? t('homePage.welcome_named', { name: userName.split(' ')[0] }) : t('homePage.welcome')}
             </h1>
             <p style={{ fontSize: '1rem', color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 36, maxWidth: 520, margin: '0 auto 36px' }}>
-              Your community dashboard is ready. Report issues, track budgets, and engage with your ward.
+              {t('homePage.ready')}
             </p>
             <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
               {userRole !== 'government' && (
                 <Link href="/report" className="btn-accent" style={{ padding: '13px 26px', fontSize: '0.95rem' }}>
-                  <MapPin size={18} /> Report an Issue
+                  <MapPin size={18} /> {t('homePage.report')}
                 </Link>
               )}
               {userRole === 'government' && (
                 <Link href="/budget" className="btn-accent" style={{ padding: '13px 26px', fontSize: '0.95rem' }}>
-                  <BarChart2 size={18} /> Manage Budget
+                  <BarChart2 size={18} /> {t('homePage.manage_budget')}
                 </Link>
               )}
               <Link href="/forum" className="btn-secondary" style={{ padding: '13px 26px', fontSize: '0.95rem', borderColor: 'rgba(255,255,255,0.4)', color: 'white' }}>
-                <MessageSquare size={18} /> Community Forum
+                <MessageSquare size={18} /> {t('homePage.forum')}
               </Link>
             </div>
           </div>
@@ -335,7 +335,7 @@ export default function Home() {
             <div className="page-container">
               <div style={{ textAlign: 'center', marginBottom: 48 }}>
                 <h2 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'white', marginBottom: 10 }}>
-                  Everything you need to engage with your city
+                  {t('homePage.everything')}
                 </h2>
                 <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.95rem' }}>{t('home.about_city')}</p>
               </div>
@@ -372,8 +372,8 @@ export default function Home() {
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       fontSize: '1.4rem', marginBottom: 14,
                     }}>{f.icon}</div>
-                    <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6, color: '#0f172a' }}>{f.title}</h3>
-                    <p style={{ fontSize: '0.82rem', color: '#64748b', lineHeight: 1.65 }}>{f.desc}</p>
+                    <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6, color: '#0f172a' }}>{t(f.title)}</h3>
+                    <p style={{ fontSize: '0.82rem', color: '#64748b', lineHeight: 1.65 }}>{t(f.desc)}</p>
                     <div style={{ marginTop: 14, fontSize: '0.78rem', fontWeight: 700, color: f.color }}>
                       {t('common.learnMore', 'Learn More')} →
                     </div>
@@ -511,7 +511,7 @@ function LoggedOutLanding({ router, t }: { router: any; t: any }) {
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#fbbf24', fontWeight: 800 }}>
-          <Video size={13} /> Video:
+          <Video size={13} /> {t('homePage.video')}
         </span>
         <button
           onClick={() => selectVideo(0)}
@@ -527,7 +527,7 @@ function LoggedOutLanding({ router, t }: { router: any; t: any }) {
             transition: 'all 0.2s',
           }}
         >
-          City
+          {t('homePage.video_city')}
         </button>
         <button
           onClick={() => selectVideo(1)}
@@ -543,11 +543,11 @@ function LoggedOutLanding({ router, t }: { router: any; t: any }) {
             transition: 'all 0.2s',
           }}
         >
-          Drive
+          {t('homePage.video_drive')}
         </button>
         <button
           onClick={togglePlay}
-          title={isPlaying ? 'Pause Background Video' : 'Play Background Video'}
+          title={t(isPlaying ? 'homePage.video_pause' : 'homePage.video_play')}
           style={{
             background: 'rgba(255,255,255,0.2)',
             border: 'none',
@@ -603,7 +603,7 @@ function LoggedOutLanding({ router, t }: { router: any; t: any }) {
               (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,255,255,0.35)';
             }}
           >
-            Sign In / Register
+            {t('homePage.sign_in')}
           </button>
         </div>
       </header>

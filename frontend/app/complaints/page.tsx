@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { systemRemark } from '@/lib/systemText';
 import Navbar from '@/components/Navbar';
 import ReportPhotos, { PhotoView } from '@/components/ReportPhotos';
 import { getMyReports, Report, ReportStatus, ReportStatusHistory, normalizeStatus } from '@/lib/api';
@@ -1200,7 +1201,7 @@ export default function ComplaintsPage() {
                                         lineHeight: 1.5,
                                       }}
                                     >
-                                      &ldquo;{h.remark}&rdquo;
+                                      &ldquo;{systemRemark(t, h.remark, departmentName)}&rdquo;
                                     </div>
                                   )}
 

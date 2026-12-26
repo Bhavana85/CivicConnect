@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { systemRemark, imageErrorText } from '@/lib/systemText';
 import Navbar from '@/components/Navbar';
 import FeedbackReview from '@/components/FeedbackReview';
 import AlertManager from '@/components/AlertManager';
@@ -172,7 +173,7 @@ export default function GovernmentDashboard() {
       const res = await getAnalyticsDashboardData(analyticsFilters);
       setAnalyticsData(res.data);
     } catch (err: any) {
-      setAnalyticsError(err?.message || 'Failed to load analytics');
+      setAnalyticsError(t('government.ui.messages.load_failed'));
       setAnalyticsData(null);
     } finally {
       setAnalyticsLoading(false);
@@ -423,6 +424,7 @@ export default function GovernmentDashboard() {
       'Drainage & Sewage': 'government.ui.departments.drainage',
       'Waste Management': 'government.ui.departments.waste',
       Other: 'government.ui.departments.other',
+      Unassigned: 'analytics.unassigned',
     };
     const key = keys[department];
     return key ? t(key, { defaultValue: department }) : department;
@@ -785,7 +787,7 @@ export default function GovernmentDashboard() {
                               {translateCategory(r.category)}
                             </div>
                             <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                              {r.ward_number ? `Ward ${r.ward_number}` : t('common.ward_unavailable')}
+                              {r.ward_number ? `${t('myComplaints.ward')} ${r.ward_number}` : t('common.ward_unavailable')}
                             </div>
                           </td>
                           <td style={{ padding: '14px' }}>
@@ -1038,7 +1040,7 @@ export default function GovernmentDashboard() {
                                     <strong>{t(`status.${normalizeStatus(entry.new_status)}`, { defaultValue: entry.new_status })}</strong>
                                     <time dateTime={entry.changed_at} style={{ color: '#64748b' }}>{formatDateTime(entry.changed_at)}</time>
                                   </div>
-                                  {entry.remark && <p style={{ margin: '8px 0 0', color: '#475569', fontSize: '0.82rem', whiteSpace: 'pre-wrap' }}>{entry.remark}</p>}
+                                  {entry.remark && <p style={{ margin: '8px 0 0', color: '#475569', fontSize: '0.82rem', whiteSpace: 'pre-wrap' }}>{systemRemark(t, entry.remark, translateDepartment)}</p>}
                                 </li>
                               ))}
                             </ol>
@@ -1242,7 +1244,7 @@ export default function GovernmentDashboard() {
                                     const input = e.target;
                                     const file = input.files?.[0];
                                     setWorkflowAfterPhoto('');
-                                    if (file) readImageFile(file).then(setWorkflowAfterPhoto).catch((err: Error) => { input.value = ''; toast.error(err.message); });
+                                    if (file) readImageFile(file).then(setWorkflowAfterPhoto).catch((err: Error) => { input.value = ''; toast.error(imageErrorText(t, err.message)); });
                                   }}
                                   style={{ fontSize: '0.82rem' }}
                                 />
@@ -1463,7 +1465,7 @@ export default function GovernmentDashboard() {
 
                                       {h.remark && (
                                         <div style={{ fontSize: '0.78rem', color: '#334155', marginTop: 2 }}>
-                                          &ldquo;{h.remark}&rdquo;
+                                          &ldquo;{systemRemark(t, h.remark, translateDepartment)}&rdquo;
                                         </div>
                                       )}
 

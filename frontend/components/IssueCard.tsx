@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { imageErrorText } from '@/lib/systemText';
 import { SHOW_VIDEO_CALL } from '@/lib/features';
 import { MapPin, MessageCircle, ThumbsUp, CheckCircle, Clock, AlertTriangle, Send, ChevronDown, ChevronUp, AlertCircle, Lightbulb, Droplets, HardHat, Trash2, Check, X, Loader, User, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -216,7 +217,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
   };
 
   const chooseAfterPhoto = (file: File) => {
-    readImageFile(file).then(setAfterPhotoUrl).catch((err: Error) => toast.error(err.message));
+    readImageFile(file).then(setAfterPhotoUrl).catch((err: Error) => toast.error(imageErrorText(t, err.message)));
   };
 
   const handleResolve = async (e: React.FormEvent) => {
@@ -227,7 +228,7 @@ export default function IssueCard({ issue }: IssueCardProps) {
     }
     const photoError = imageValueError(afterPhotoUrl.trim());
     if (photoError) {
-      toast.error(photoError);
+      toast.error(imageErrorText(t, photoError));
       return;
     }
     setIsResolving(true);

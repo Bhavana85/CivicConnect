@@ -87,7 +87,7 @@ export default function AlertsPage() {
               const s = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.info;
               const expiresStr = alert.expires_at
                 ? (typeof alert.expires_at === 'string' && alert.expires_at.includes('T')
-                    ? new Date(alert.expires_at).toLocaleDateString()
+                    ? new Date(alert.expires_at).toLocaleDateString(i18n.language === 'kn' ? 'kn-IN' : 'en-IN')
                     : alert.expires_at)
                 : null;
               return (

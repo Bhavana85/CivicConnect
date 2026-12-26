@@ -29,8 +29,8 @@ const DEPT_COLORS = [
 ];
 
 // The same rounding in the totals and in each row, so the rows add up to the total.
-function fmt(crore: number) {
-  return `₹${Number(crore.toFixed(2)).toLocaleString('en-IN')} Cr`;
+function fmtCrore(crore: number, unit: string) {
+  return `₹${Number(crore.toFixed(2)).toLocaleString('en-IN')} ${unit}`;
 }
 
 function pct(spent: number, allocated: number) {
@@ -39,6 +39,8 @@ function pct(spent: number, allocated: number) {
 
 export default function BudgetDashboard() {
   const { t } = useTranslation();
+  const crore = t('budgetPage.crore');
+  const fmt = (value: number) => fmtCrore(value, crore);
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [budgetData, setBudgetData] = useState(BUDGET_DATA);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,7 +126,7 @@ export default function BudgetDashboard() {
       },
       tooltip: {
         callbacks: {
-          label: (ctx: any) => ` ${ctx.dataset.label}: ₹${ctx.raw} Cr`,
+          label: (ctx: any) => ` ${ctx.dataset.label}: ₹${ctx.raw} ${crore}`,
         },
       },
     },
@@ -136,7 +138,7 @@ export default function BudgetDashboard() {
       y: {
         grid: { color: 'rgba(0,0,0,0.05)' },
         ticks: {
-          callback: (v: any) => `₹${v}Cr`,
+          callback: (v: any) => `₹${v} ${crore}`,
           font: { size: 11 },
         },
       },
@@ -172,7 +174,7 @@ export default function BudgetDashboard() {
       },
       tooltip: {
         callbacks: {
-          label: (ctx: any) => ` ₹${ctx.raw} Cr (${Math.round((ctx.raw / totalAllocated) * 100)}%)`,
+          label: (ctx: any) => ` ₹${ctx.raw} ${crore} (${Math.round((ctx.raw / totalAllocated) * 100)}%)`,
         },
       },
     },
@@ -283,7 +285,7 @@ export default function BudgetDashboard() {
         {/* Bar Chart */}
         <div className="civic-card" style={{ padding: 24 }}>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <BarChart2 size={18} /> {t('budget.chartTitle')} (₹ Crore)
+            <BarChart2 size={18} /> {t('budget.chartTitle')} ({t('budgetPage.crore_axis')})
           </h2>
           <div style={{ height: 300 }}>
             <Bar data={barData} options={barOptions} />
@@ -314,7 +316,7 @@ export default function BudgetDashboard() {
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ClipboardList size={18} /> Department-wise Breakdown
+            <ClipboardList size={18} /> {t('budgetPage.breakdown')}
           </span>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -376,9 +378,9 @@ export default function BudgetDashboard() {
                           color: utilPct >= 80 ? '#065f46' : utilPct >= 50 ? '#92400e' : '#991b1b',
                         }}
                       >
-                        {utilPct >= 80 ? <span style={{display:'flex', alignItems:'center', gap: 4}}><CheckCircle2 size={12} /> On Track</span> : 
-                         utilPct >= 50 ? <span style={{display:'flex', alignItems:'center', gap: 4}}><AlertTriangle size={12} /> Moderate</span> : 
-                         <span style={{display:'flex', alignItems:'center', gap: 4}}><AlertCircle size={12} /> Low</span>}
+                        {utilPct >= 80 ? <span style={{display:'flex', alignItems:'center', gap: 4}}><CheckCircle2 size={12} /> {t('budgetPage.on_track')}</span> : 
+                         utilPct >= 50 ? <span style={{display:'flex', alignItems:'center', gap: 4}}><AlertTriangle size={12} /> {t('budgetPage.moderate')}</span> : 
+                         <span style={{display:'flex', alignItems:'center', gap: 4}}><AlertCircle size={12} /> {t('budgetPage.low')}</span>}
                       </span>
                     </td>
                   </tr>
