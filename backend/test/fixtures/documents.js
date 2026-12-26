@@ -6,7 +6,8 @@
 
 const zlib = require('node:zlib');
 
-/** A zip with deflated entries: { name: text }. The CRC is left zero; the reader does not use it. */
+/** A zip with deflated entries: { name: text }. Checksums are filled in, so Word accepts the file. */
+const DOS_DATE = 0x21; // 1 January 1980, the earliest a zip can state
 function zip(entries) {
   const parts = [];
   const directory = [];
@@ -15,11 +16,14 @@ function zip(entries) {
     const nameBytes = Buffer.from(name);
     const raw = Buffer.from(text);
     const data = zlib.deflateRawSync(raw);
+    const crc = zlib.crc32(raw);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(DOS_DATE, 12); local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBytes.length, 26);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(DOS_DATE, 14); central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(data.length, 20); central.writeUInt32LE(raw.length, 24); central.writeUInt16LE(nameBytes.length, 28);
     central.writeUInt32LE(offset, 42);
     parts.push(local, nameBytes, data);
@@ -43,7 +47,7 @@ function makeDocx(headings, rows, { pages } = {}) {
   const entries = {
     '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
     '_rels/.rels': '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
-    'word/document.xml': `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${headings.map(paragraph).join('')}<w:tbl><w:tblPr><w:tblBorders><w:insideH w:val="single"/><w:insideV w:val="single"/><w:top w:val="single"/><w:bottom w:val="single"/><w:left w:val="single"/><w:right w:val="single"/></w:tblBorders></w:tblPr>${table}</w:tbl><w:p/></w:body></w:document>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${headings.map(paragraph).join('')}<w:tbl><w:tblPr><w:tblBorders><w:insideH w:val="single"/><w:insideV w:val="single"/><w:top w:val="single"/><w:bottom w:val="single"/><w:left w:val="single"/><w:right w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>${'<w:gridCol w:w="2200"/>'.repeat(rows[0].length)}</w:tblGrid>${table}</w:tbl><w:p/></w:body></w:document>`,
   };
   if (pages) entries['docProps/app.xml'] = `<?xml version="1.0"?><Properties><Pages>${pages}</Pages></Properties>`;
   return zip(entries);

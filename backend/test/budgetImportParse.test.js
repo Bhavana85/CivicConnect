@@ -90,3 +90,38 @@ test('a heading with unreadable letters is reported, so no column is silently lo
   assert.ok(rows[0].unclear.includes('text_unclear'));
 });
 
+test('the published Word sample has correct checksums, no author details and reads as written', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const zlib = require('node:zlib');
+  const { readDocument } = require('../src/services/budgetImport/read');
+  const file = fs.readFileSync(path.join(__dirname, '../../docs/samples/budget/Sample_budget.docx'));
+
+  // Walk the zip's central directory and check each entry's CRC-32.
+  const end = file.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const names = [];
+  for (let n = 0, at = file.readUInt32LE(end + 16); n < file.readUInt16LE(end + 10); n += 1) {
+    const size = file.readUInt32LE(at + 20);
+    const local = file.readUInt32LE(at + 42);
+    const name = file.toString('utf8', at + 46, at + 46 + file.readUInt16LE(at + 28));
+    const start = local + 30 + file.readUInt16LE(local + 26) + file.readUInt16LE(local + 28);
+    const data = file.subarray(start, start + size);
+    const raw = file.readUInt16LE(at + 10) === 8 ? zlib.inflateRawSync(data) : data;
+    assert.equal(file.readUInt32LE(at + 16), zlib.crc32(raw), name);
+    assert.equal(file.readUInt32LE(local + 14), zlib.crc32(raw), name);
+    names.push(name);
+    at += 46 + file.readUInt16LE(at + 28) + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32);
+  }
+  assert.ok(names.includes('word/document.xml'));
+  assert.ok(!names.some((name) => name.startsWith('docProps/')), 'no document properties');
+
+  const { rows } = await readDocument(file);
+  assert.deepEqual(rows.map((r) => [r.fiscal_year, r.department, r.category, r.allocated_amount, r.spent_amount, r.unclear.length]), [
+    [2031, 'Sample Roads', 'Road repair', 25000000, 4000000, 0],
+    [2031, 'Sample Water Supply', 'Pipelines', 18000000, 7250000, 0],
+    [2031, 'Sample Solid Waste', 'Collection', 9625000, 3000000, 0],
+    [2031, 'Sample Street Lighting', 'LED lamps', 4500000, 0, 0],
+    [2031, 'Sample Parks', 'Maintenance', 1250000, 475000, 0],
+  ]);
+});
+
